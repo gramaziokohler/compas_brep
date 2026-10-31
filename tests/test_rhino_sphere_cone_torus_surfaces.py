@@ -186,7 +186,7 @@ def test_occ_authored_document_rebuilds_as_a_native_analytic_face(name):
     # exercises the degenerate-edge bridge. Read from a committed OCC-authored
     # document because OCC is never importable in the same process as Rhino.
     build, _, _, tag, trygetter = CASES[name]
-    restored = Brep.__from_data__(load_occ_fixture(name))
+    restored = load_occ_fixture(name)
 
     hits = [f for f in restored._native_brep.Faces if getattr(f.UnderlyingSurface(), trygetter)(TOL.absolute)[0]]
     assert len(hits) == 1
@@ -197,7 +197,7 @@ def test_occ_authored_cone_survives_a_round_trip_with_radius_and_height():
     # A cone crossing OCC -> Rhino -> OCC must keep the (radius, height) the document
     # stores. This is the convention the two kernels disagree on, so it is the one to
     # pin explicitly rather than trust a volume for.
-    restored = Brep.__from_data__(load_occ_fixture("cone"))
+    restored = load_occ_fixture("cone")
     cone = _analytic_face(restored, "is_cone").surface
 
     assert TOL.is_close(cone.radius, 0.5)
@@ -223,7 +223,7 @@ def test_rebuild_raises_on_a_surface_type_it_cannot_represent():
         frame = Frame.worldXY()
 
     with pytest.raises(BrepError):
-        _surface_to_rhino(_UnknownSurface(), face=None)
+        _surface_to_rhino(_UnknownSurface(), face=None, shift=(0.0, 0.0))
 
 
 def test_a_fillet_face_stays_nurbs_rather_than_a_wrongly_parameterized_cone():

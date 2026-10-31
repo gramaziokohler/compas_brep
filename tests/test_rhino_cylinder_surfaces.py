@@ -132,7 +132,7 @@ def test_roundtrip_preserves_geometry(cylinder_brep):
 def test_roundtrip_of_a_trimmed_wall_keeps_its_hole():
     # A boolean-cut wall, where the face is genuinely trimmed and carries an inner
     # loop -- the case a rectangular parametric crop could not represent.
-    holed = Brep.from_box(Box(2.0, 2.0, 2.0)) - Brep.from_cylinder(Cylinder(0.3, 4.0))
+    holed = (Brep.from_box(Box(2.0, 2.0, 2.0)) - Brep.from_cylinder(Cylinder(0.3, 4.0)))[0]
     restored = Brep.__from_data__(holed.__data__)
 
     assert len(restored.faces) == len(holed.faces)
@@ -150,7 +150,7 @@ def test_occ_authored_cylinder_rebuilds_as_a_native_rhino_cylinder():
     # must rebuild a real cylindrical face from it instead of dropping it silently.
     # Read from a committed OCC-authored document because OCC is never importable in
     # the same process as Rhino.
-    restored = Brep.__from_data__(load_occ_fixture("cylinder"))
+    restored = load_occ_fixture("cylinder")
 
     assert len(restored.faces) == 3
 
@@ -165,7 +165,7 @@ def test_occ_authored_cylinder_rebuilds_as_a_native_rhino_cylinder():
 
 
 def test_occ_authored_cylinder_survives_a_rhino_reserialization():
-    restored = Brep.__from_data__(load_occ_fixture("cylinder"))
+    restored = load_occ_fixture("cylinder")
     assert "cylinder" in _surface_tags(restored.__data__)
 
 

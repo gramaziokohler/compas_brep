@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from compas.geometry import BrepLoop as CoreBrepLoop
+
 from compas_brep.edge import BrepEdge
 from compas_brep.trim import BrepTrim
 from compas_brep.vertex import BrepVertex
@@ -17,7 +19,7 @@ class LoopType:
     INNER = 2
 
 
-class BrepLoop:
+class BrepLoop(CoreBrepLoop):
     """Pure Python implementation of a Brep loop.
 
     A loop can store edges directly (legacy) or trims (STEP-inspired).
@@ -30,6 +32,7 @@ class BrepLoop:
         trims: list[BrepTrim] | None = None,
         is_outer: bool = True,
     ) -> None:
+        super().__init__()
         self._trims: list[BrepTrim] = list(trims) if trims else []
         # Legacy: store edges directly when no trims are provided
         self._edges: list[BrepEdge] = list(edges) if edges and not trims else []

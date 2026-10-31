@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import math
 
+from compas.geometry import BrepEdge as CoreBrepEdge
 from compas.geometry import Circle
 from compas.geometry import CurveType
 from compas.geometry import Ellipse
@@ -12,7 +13,7 @@ from compas_brep.curves import NurbsCurve
 from compas_brep.vertex import BrepVertex
 
 
-class BrepEdge:
+class BrepEdge(CoreBrepEdge):
     """A Brep edge defined by start/end vertices and a 3D curve.
 
     The curve is a ``Line``, a ``Circle``, an ``Ellipse``, or a ``NurbsCurve``.
@@ -32,6 +33,7 @@ class BrepEdge:
         curve: Line | Circle | Ellipse | NurbsCurve | None = None,
         domain: tuple[float, float] | None = None,
     ) -> None:
+        super().__init__()
         self._start = start
         self._end = end
         self._curve: Line | Circle | Ellipse | NurbsCurve = curve or Line(start.point, end.point)

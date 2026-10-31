@@ -69,3 +69,16 @@ Install the OCC backend and run:
 uv pip install "cadquery-ocp-novtk>=7.8"
 pytest -m occ -q
 ```
+
+## COMPAS 3 development migration
+
+The `compas3` branch prepares 0.5.0.dev0 for COMPAS 3. Core Brep construction
+uses this package through metadata-discovered OCP plugins; install `compas_brep[occ]`
+on Python 3.10+. New applications can keep `from compas.geometry import Brep`.
+The existing external Brep API remains supported. Internal backend operations
+have their own plugin domain. Core topology components preserve shared identity
+and implement the core component interfaces.
+
+Optional operations still require qualification; unsupported core controls raise
+explicit errors. Use the sibling `compas_framework` development profiles for
+editable source resolution and candidate wheel qualification.

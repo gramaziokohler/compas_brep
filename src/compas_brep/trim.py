@@ -3,6 +3,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 from typing import Any
 
+from compas.geometry import BrepTrim as CoreBrepTrim
 from compas.geometry import Point
 
 if TYPE_CHECKING:
@@ -12,7 +13,7 @@ from compas_brep.curves import NurbsCurve
 from compas_brep.vertex import BrepVertex
 
 
-class BrepTrim:
+class BrepTrim(CoreBrepTrim):
     """A coedge: a directed usage of a BrepEdge within a BrepLoop on a BrepFace.
 
     Inspired by STEP's ORIENTED_EDGE / PCURVE model. A trim wraps a shared
@@ -31,6 +32,7 @@ class BrepTrim:
         curve_2d: NurbsCurve | None = None,
         vertex: BrepVertex | None = None,
     ) -> None:
+        super().__init__()
         self._edge = edge
         self._is_reversed = is_reversed
         self._curve_2d: NurbsCurve | None = curve_2d

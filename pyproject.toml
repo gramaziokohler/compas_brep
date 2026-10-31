@@ -8,7 +8,7 @@ build-backend = "uv_build"
 
 [project]
 name = "compas-brep"
-version = "0.4.2"
+version = "0.5.0.dev0"
 description = "Canonical Brep wrapper based on COMPAS framework with pluggable OCC/Rhino backends"
 readme = "README.md"
 authors = [
@@ -17,7 +17,7 @@ authors = [
 requires-python = ">=3.9"
 license = { file = "LICENSE" }
 dependencies = [
-    "compas>=2.0",
+    "compas>=3.0.0.dev0,<4",
     "numpy",
     "scipy",
 ]
@@ -26,10 +26,7 @@ dependencies = [
 Repository = "https://github.com/gramaziokohler/compas_brep"
 
 [project.optional-dependencies]
-occ = [
-    "cadquery-ocp-novtk>=7.8,<9; python_version >= '3.10' and sys_platform != 'emscripten'",
-    "cadquery-ocp-novtk-OCP.wasm>=7.8,<9; sys_platform == 'emscripten'",
-]
+occ = ["cadquery-ocp-novtk>=7.8,<9; python_version >= '3.10'"]
 dev = [
     "invoke",
     "ruff",
@@ -55,7 +52,7 @@ viz = [
 
 [tool.ruff]
 line-length = 179
-target-version = "py313"
+target-version = "py39"
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP"]
@@ -79,7 +76,7 @@ addopts = "-m 'not rhino'"
 # ============================================================================
 
 [tool.bumpversion]
-current_version = "0.4.2"
+current_version = "0.5.0.dev0"
 message = "Bump version to {new_version}"
 commit = true
 tag = true
@@ -93,3 +90,8 @@ replace = "{new_version}"
 filename = "CHANGELOG.md"
 search = "Unreleased"
 replace = "[{new_version}] {now:%Y-%m-%d}"
+
+[project.entry-points."compas.plugins"]
+occ = "compas_brep.backend.occ.plugins"
+rhino = "compas_brep.backend.rhino.plugins"
+core_occ = "compas_brep._core_occ"

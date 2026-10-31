@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from compas.geometry import BrepFace as CoreBrepFace
 from compas.geometry import ConicalSurface
 from compas.geometry import CylindricalSurface
 from compas.geometry import Frame
@@ -20,7 +21,7 @@ from compas_brep.surfaces import NurbsSurface
 from compas_brep.vertex import BrepVertex
 
 
-class BrepFace:
+class BrepFace(CoreBrepFace):
     """A Brep face defined by a surface and boundary loops.
 
     The surface can be a Plane, CylindricalSurface, or NurbsSurface.
@@ -35,6 +36,7 @@ class BrepFace:
         domain_u: tuple[float, float] | None = None,
         domain_v: tuple[float, float] | None = None,
     ) -> None:
+        super().__init__()
         self._outer_loop = outer_loop
         self._inner_loops: list[BrepLoop] = []
         self._surface: Plane | CylindricalSurface | SphericalSurface | ToroidalSurface | ConicalSurface | NurbsSurface = surface or self._compute_plane()
@@ -173,11 +175,11 @@ class BrepFace:
 
     @property
     def area(self) -> float:
-        return self.to_polygon().area
+        return self.to_polygon().area()
 
     @property
     def centroid(self) -> Point:
-        return self.to_polygon().centroid
+        return self.to_polygon().centroid()
 
     @property
     def is_reversed(self) -> bool:

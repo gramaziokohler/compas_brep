@@ -5,6 +5,8 @@ Registers backend markers and applies skip conditions automatically:
 - @pytest.mark.rhino — requires rhinoinside
 """
 
+from importlib.util import find_spec
+
 import pytest
 
 
@@ -35,7 +37,7 @@ def pytest_collection_modifyitems(config, items):
 
         rhino_available = True
     except ImportError:
-        rhino_available = False
+        rhino_available = find_spec("Rhino") is not None
 
     for item in items:
         if "occ" in item.keywords and not occ_available:
