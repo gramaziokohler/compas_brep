@@ -163,76 +163,245 @@ def brep_frame(brep):
     return _adapter(brep).frame
 
 
-@plugin(category="brep-queries", requires=["OCP"])
-def brep_topology(brep):
-    from OCP.TopAbs import TopAbs_SHELL
-    from OCP.TopAbs import TopAbs_SOLID
+def _subshapes(native, kind):
+    """The distinct subshapes of a kind, each once even if it is shared, such as an edge between two faces."""
     from OCP.TopExp import TopExp_Explorer
 
-    adapter = _adapter(brep)
-
-    def components(kind):
-        result = []
-        explorer = TopExp_Explorer(brep.native_brep, kind)
-        while explorer.More():
-            result.append(Brep(explorer.Current()))
-            explorer.Next()
-        return result
-
-    return dict(
-        vertices=adapter.vertices,
-        edges=adapter.edges,
-        trims=adapter.trims,
-        loops=adapter.loops,
-        faces=adapter.faces,
-        shells=components(TopAbs_SHELL),
-        solids=components(TopAbs_SOLID),
-    )
+    # TopoDS hashing ignores orientation, so it identifies shapes as IsSame does.
+    result = {}
+    explorer = TopExp_Explorer(native, kind)
+    while explorer.More():
+        shape = explorer.Current()
+        result.setdefault(hash(shape), shape)
+        explorer.Next()
+    return list(result.values())
 
 
-class _Classification(dict):
-    def __missing__(self, key):
-        raise NotImplementedError("OCP classification is not implemented: " + key)
+def _unsupported(query):
+    raise NotImplementedError("The OCP provider does not implement the Brep query: " + query)
+
+
+# =============================================================================
+# Classification
+# =============================================================================
 
 
 @plugin(category="brep-queries", requires=["OCP"])
-def brep_classification(brep):
-    from OCP.BRep import BRep_Tool
+def brep_orientation(brep):
+    # TopAbs_Orientation has the values of compas.geometry.BrepOrientation.
+    return int(brep.native_brep.Orientation())
+
+
+@plugin(category="brep-queries", requires=["OCP"])
+def brep_type(brep):
+    # TopAbs_ShapeEnum has the values of compas.geometry.BrepType.
+    return int(brep.native_brep.ShapeType())
+
+
+@plugin(category="brep-queries", requires=["OCP"])
+def brep_is_valid(brep):
     from OCP.BRepCheck import BRepCheck_Analyzer
-    from OCP.TopAbs import TopAbs_COMPOUND
-    from OCP.TopAbs import TopAbs_COMPSOLID
-    from OCP.TopAbs import TopAbs_FACE
+
+    return BRepCheck_Analyzer(brep.native_brep).IsValid()
+
+
+@plugin(category="brep-queries", requires=["OCP"])
+def brep_is_closed(brep):
+    from OCP.BRep import BRep_Tool
     from OCP.TopAbs import TopAbs_SHELL
-    from OCP.TopAbs import TopAbs_SOLID
-    from OCP.TopExp import TopExp_Explorer
 
     native = brep.native_brep
-    kind = native.ShapeType()
-    shells = []
-    explorer = TopExp_Explorer(native, TopAbs_SHELL)
-    while explorer.More():
-        shells.append(explorer.Current())
-        explorer.Next()
-    closed = all(BRep_Tool.IsClosed_s(shell) for shell in shells) if shells else BRep_Tool.IsClosed_s(native)
-    return _Classification(
-        orientation=int(native.Orientation()),
-        type=int(kind),
-        is_valid=BRepCheck_Analyzer(native).IsValid(),
-        is_closed=closed,
-        is_solid=kind == TopAbs_SOLID,
-        is_shell=kind == TopAbs_SHELL,
-        is_surface=kind == TopAbs_FACE,
-        is_compound=kind == TopAbs_COMPOUND,
-        is_compoundsolid=kind == TopAbs_COMPSOLID,
-        is_infinite=native.Infinite(),
-    )
+    shells = _subshapes(native, TopAbs_SHELL)
+    return all(BRep_Tool.IsClosed_s(shell) for shell in shells) if shells else BRep_Tool.IsClosed_s(native)
+
+
+@plugin(category="brep-queries", requires=["OCP"])
+def brep_is_infinite(brep):
+    return brep.native_brep.Infinite()
+
+
+@plugin(category="brep-queries", requires=["OCP"])
+def brep_is_solid(brep):
+    from OCP.TopAbs import TopAbs_SOLID
+
+    return brep.native_brep.ShapeType() == TopAbs_SOLID
+
+
+@plugin(category="brep-queries", requires=["OCP"])
+def brep_is_shell(brep):
+    from OCP.TopAbs import TopAbs_SHELL
+
+    return brep.native_brep.ShapeType() == TopAbs_SHELL
+
+
+@plugin(category="brep-queries", requires=["OCP"])
+def brep_is_surface(brep):
+    from OCP.TopAbs import TopAbs_FACE
+
+    return brep.native_brep.ShapeType() == TopAbs_FACE
+
+
+@plugin(category="brep-queries", requires=["OCP"])
+def brep_is_compound(brep):
+    from OCP.TopAbs import TopAbs_COMPOUND
+
+    return brep.native_brep.ShapeType() == TopAbs_COMPOUND
+
+
+@plugin(category="brep-queries", requires=["OCP"])
+def brep_is_compoundsolid(brep):
+    from OCP.TopAbs import TopAbs_COMPSOLID
+
+    return brep.native_brep.ShapeType() == TopAbs_COMPSOLID
+
+
+@plugin(category="brep-queries", requires=["OCP"])
+def brep_is_orientable(brep):
+    _unsupported("is_orientable")
+
+
+@plugin(category="brep-queries", requires=["OCP"])
+def brep_is_convex(brep):
+    _unsupported("is_convex")
+
+
+@plugin(category="brep-queries", requires=["OCP"])
+def brep_is_manifold(brep):
+    _unsupported("is_manifold")
+
+
+# =============================================================================
+# Bounds
+# =============================================================================
+
+
+@plugin(category="brep-queries", requires=["OCP"])
+def brep_aabb(brep):
+    from compas.geometry import Box
+    from OCP.Bnd import Bnd_Box
+    from OCP.BRepBndLib import BRepBndLib
+
+    bounds = Bnd_Box()
+    BRepBndLib.Add_s(brep.native_brep, bounds, True)
+    low, high = bounds.CornerMin(), bounds.CornerMax()
+    return Box.from_diagonal(([low.X(), low.Y(), low.Z()], [high.X(), high.Y(), high.Z()]))
+
+
+@plugin(category="brep-queries", requires=["OCP"])
+def brep_obb(brep):
+    from compas.geometry import Box
+    from compas.geometry import Frame
+    from OCP.Bnd import Bnd_OBB
+    from OCP.BRepBndLib import BRepBndLib
+
+    bounds = Bnd_OBB()
+    BRepBndLib.AddOBB_s(brep.native_brep, bounds, True, True, True)
+    center, xaxis, yaxis = bounds.Center(), bounds.XDirection(), bounds.YDirection()
+    frame = Frame([center.X(), center.Y(), center.Z()], [xaxis.X(), xaxis.Y(), xaxis.Z()], [yaxis.X(), yaxis.Y(), yaxis.Z()])
+    return Box(2 * bounds.XHSize(), 2 * bounds.YHSize(), 2 * bounds.ZHSize(), frame=frame)
+
+
+# =============================================================================
+# Topology
+# =============================================================================
+
+
+@plugin(category="brep-queries", requires=["OCP"])
+def brep_vertices(brep):
+    return list(_adapter(brep).vertices)
+
+
+@plugin(category="brep-queries", requires=["OCP"])
+def brep_edges(brep):
+    return list(_adapter(brep).edges)
+
+
+@plugin(category="brep-queries", requires=["OCP"])
+def brep_trims(brep):
+    return list(_adapter(brep).trims)
+
+
+@plugin(category="brep-queries", requires=["OCP"])
+def brep_loops(brep):
+    return list(_adapter(brep).loops)
+
+
+@plugin(category="brep-queries", requires=["OCP"])
+def brep_faces(brep):
+    return list(_adapter(brep).faces)
+
+
+@plugin(category="brep-queries", requires=["OCP"])
+def brep_shells(brep):
+    from OCP.TopAbs import TopAbs_SHELL
+
+    return [Brep(shell) for shell in _subshapes(brep.native_brep, TopAbs_SHELL)]
+
+
+@plugin(category="brep-queries", requires=["OCP"])
+def brep_solids(brep):
+    from OCP.TopAbs import TopAbs_SOLID
+
+    return [Brep(solid) for solid in _subshapes(brep.native_brep, TopAbs_SOLID)]
+
+
+# =============================================================================
+# Copies and tessellation
+# =============================================================================
 
 
 @plugin(category="brep-operations", requires=["OCP"])
-def brep_tessellate(brep, linear_deflection=None, angular_deflection=None, **kwargs):
-    if angular_deflection is not None:
-        raise NotImplementedError("The provider does not expose angular deflection yet")
-    return _adapter(brep).to_tesselation(0.1 if linear_deflection is None else linear_deflection, **kwargs)
+def brep_copy(brep):
+    from OCP.BRepBuilderAPI import BRepBuilderAPI_Copy
+
+    return Brep(BRepBuilderAPI_Copy(brep.native_brep).Shape())
+
+
+@plugin(category="brep-operations", requires=["OCP"])
+def brep_to_tessellation(brep, *, linear_deflection, angular_deflection):
+    from math import radians
+
+    from compas.geometry import Tessellation
+    from OCP.BRep import BRep_Tool
+    from OCP.BRepAdaptor import BRepAdaptor_Curve
+    from OCP.BRepMesh import BRepMesh_IncrementalMesh
+    from OCP.BRepTools import BRepTools
+    from OCP.GCPnts import GCPnts_TangentialDeflection
+    from OCP.TopAbs import TopAbs_EDGE
+    from OCP.TopAbs import TopAbs_FACE
+    from OCP.TopAbs import TopAbs_REVERSED
+    from OCP.TopLoc import TopLoc_Location
+    from OCP.TopoDS import TopoDS
+
+    native = brep.native_brep
+    # Remove triangulations of earlier calls, which OCC would otherwise reuse at their resolution.
+    BRepTools.Clean_s(native)
+    BRepMesh_IncrementalMesh(native, linear_deflection, False, radians(angular_deflection), True).Perform()
+    vertices = []
+    triangles = []
+    for shape in _subshapes(native, TopAbs_FACE):
+        face = TopoDS.Face(shape)
+        location = TopLoc_Location()
+        triangulation = BRep_Tool.Triangulation_s(face, location)
+        if triangulation is None:
+            continue
+        transformation = location.Transformation()
+        offset = len(vertices)
+        for index in range(1, triangulation.NbNodes() + 1):
+            point = triangulation.Node(index).Transformed(transformation)
+            vertices.append([point.X(), point.Y(), point.Z()])
+        reversed_face = face.Orientation() == TopAbs_REVERSED
+        for index in range(1, triangulation.NbTriangles() + 1):
+            a, b, c = triangulation.Triangle(index).Get()
+            triangles.append([offset + a - 1, offset + c - 1, offset + b - 1] if reversed_face else [offset + a - 1, offset + b - 1, offset + c - 1])
+    polylines = []
+    for shape in _subshapes(native, TopAbs_EDGE):
+        edge = TopoDS.Edge(shape)
+        if BRep_Tool.Degenerated_s(edge):
+            continue
+        sampler = GCPnts_TangentialDeflection(BRepAdaptor_Curve(edge), radians(angular_deflection), linear_deflection)
+        polylines.append([[sampler.Value(index).X(), sampler.Value(index).Y(), sampler.Value(index).Z()] for index in range(1, sampler.NbPoints() + 1)])
+    return Tessellation(vertices=vertices, triangles=triangles, polylines=polylines)
 
 
 @plugin(category="brep-operations", requires=["OCP"])

@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+* Implemented the separate Brep queries of the COMPAS 3 core Brep contract in the OCP provider, with Brep copies, axis-aligned and oriented bounding boxes, and tessellation into a `Tessellation` with linear and angular deflection.
+
 ### Removed
 
 
