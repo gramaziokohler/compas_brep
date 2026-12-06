@@ -11,9 +11,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+* Registered the scene support through the `compas.plugins` entry point `compas_brep._scene_plugins`. `Brep`, `NurbsCurve`, and `NurbsSurface` of compas_brep use the stable scene object `compas_brep.scene.BrepGeometryObject`, with `draw` and `clear` operations for the `"Rhino"`, `"Grasshopper"`, and `"Viewer"` contexts.
 * Implemented the separate Brep queries of the COMPAS 3 core Brep contract in the OCP provider, with Brep copies, axis-aligned and oriented bounding boxes, and tessellation into a `Tessellation` with linear and angular deflection.
 
 ### Removed
+
+* Removed the Viewer scene object for COMPAS analytic surfaces, which `compas_viewer` displays itself.
 
 
 ## [0.4.2] 2026-11-10

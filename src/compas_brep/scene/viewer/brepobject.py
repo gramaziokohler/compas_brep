@@ -4,14 +4,13 @@ from __future__ import annotations
 
 from compas.geometry import Line
 from compas.geometry import Point
-from compas.scene import GeometryObject
 from compas.tolerance import TOL
-from compas_viewer.scene import GeometryObject as ViewerGeometryObject
+from compas_viewer.scene.geometryobject import GeometryObject as ViewerGeometryObject
 
 from compas_brep.brep import Brep
 
 
-class BrepObject(ViewerGeometryObject, GeometryObject):
+class BrepObject(ViewerGeometryObject):
     """Viewer scene object for displaying compas_brep Brep geometry.
 
     Parameters

@@ -22,12 +22,8 @@ DATA = os.path.join(os.path.dirname(__file__), "data")
 
 
 __all_plugins__ = [
-    "compas_brep.scene",
     "compas_brep.backend.occ.plugins",
     "compas_brep.backend.rhino.plugins",
-    "compas_brep.scene.viewer",
-    "compas_brep.scene.rhino",
-    "compas_brep.scene.ghpython",
 ]
 
 __all__ = [

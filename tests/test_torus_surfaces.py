@@ -198,13 +198,3 @@ def test_analytic_torus_tessellation_tessellate_toroidal_surface(torus_face):
     mesh = Mesh.from_vertices_and_faces(vertices, faces)
     assert mesh.number_of_vertices() > 0
     assert mesh.number_of_faces() > 0
-
-
-def test_analytic_torus_tessellation_tessellate_parametric_surface_helper(torus_face):
-    """The shared tessellation helper produces a non-empty mesh for ToroidalSurface."""
-    from compas_brep.scene.viewer.surfaceobject import _tessellate_parametric_surface
-
-    mesh, boundaries = _tessellate_parametric_surface(torus_face.surface, 16, 16)
-    assert mesh.number_of_vertices() > 0
-    assert mesh.number_of_faces() > 0
-    assert len(boundaries) == 4

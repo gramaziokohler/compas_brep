@@ -223,13 +223,3 @@ def test_analytic_cone_tessellation_tessellate_conical_surface(cone_face):
     mesh = Mesh.from_vertices_and_faces(vertices, faces)
     assert mesh.number_of_vertices() > 0
     assert mesh.number_of_faces() > 0
-
-
-def test_analytic_cone_tessellation_tessellate_parametric_surface_helper(cone_face):
-    """The shared tessellation helper produces a non-empty mesh for ConicalSurface."""
-    from compas_brep.scene.viewer.surfaceobject import _tessellate_parametric_surface
-
-    mesh, boundaries = _tessellate_parametric_surface(cone_face.surface, 16, 8)
-    assert mesh.number_of_vertices() > 0
-    assert mesh.number_of_faces() > 0
-    assert len(boundaries) == 4
