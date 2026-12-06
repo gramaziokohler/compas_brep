@@ -146,16 +146,26 @@ def from_pipe(path, radius):
     return _wrap(BackendBrep.from_pipe(path, radius))
 
 
-@plugin(category="brep-serialization", requires=["OCP"])
-def brep_to_data(brep):
-    return _adapter(brep).__data__
+@plugin(category="brep-interchange", pluggable_name="ocp.read", requires=["OCP"])
+def read_brep_interchange(data):
+    from compas_brep.backend.occ.interchange import read_brep
+
+    return read_brep(data)
 
 
-@plugin(category="brep-serialization", requires=["OCP"])
-def brep_rebuild(brep, data):
-    from compas_brep import Brep as BackendBrep
+@plugin(category="brep-interchange", pluggable_name="ocp.write", requires=["OCP"])
+def write_brep_interchange(native, *, units):
+    from compas_brep.backend.occ.interchange import write_brep
 
-    brep._native_brep = BackendBrep.__from_data__(data).native_brep
+    return write_brep(native, units=units)
+
+
+@plugin(category="brep-interchange", pluggable_name="writer_backend", requires=["OCP"])
+def brep_interchange_writer_backend(native):
+    """Claim native OCP shapes for the OCP interchange writer."""
+    from OCP.TopoDS import TopoDS_Shape
+
+    return "ocp" if isinstance(native, TopoDS_Shape) else None
 
 
 @plugin(category="brep-queries", requires=["OCP"])

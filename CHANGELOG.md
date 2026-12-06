@@ -9,8 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+* Added the `ocp` codec of the shared COMPAS BRep interchange in `compas_brep.backend.occ.interchange`, an OCP port of the `compas_occ` codec, so core `Brep` objects serialize without `compas_occ`. It claims native OCP shapes for writing, supports millimetres only, and does not carry element attributes.
+
 ### Changed
 
+* Core `Brep` serialization now uses the `ocp` interchange codec instead of the removed `brep-serialization` hooks. Declare units and the reader with `brep_json_context(backend="ocp", units="mm")`.
 * Registered the scene support through the `compas.plugins` entry point `compas_brep._scene_plugins`. `Brep`, `NurbsCurve`, and `NurbsSurface` of compas_brep use the stable scene object `compas_brep.scene.BrepGeometryObject`, with `draw` and `clear` operations for the `"Rhino"`, `"Grasshopper"`, and `"Viewer"` contexts.
 * Implemented the separate Brep queries of the COMPAS 3 core Brep contract in the OCP provider, with Brep copies, axis-aligned and oriented bounding boxes, and tessellation into a `Tessellation` with linear and angular deflection.
 

@@ -1,0 +1,795 @@
+"""Translate shared COMPAS BRep JSON directly to and from native OCP topology.
+
+This is the OCP port of the `compas_occ` interchange codec, so that the
+pip-installable backend reads and writes the same records without
+pythonocc-core. Element attributes (`element_data`) are not tracked by this
+backend: the writer emits none and the reader ignores them.
+"""
+
+from __future__ import annotations
+
+from itertools import groupby
+from math import atan2
+from math import cos
+from math import dist
+from math import hypot
+from math import pi
+from math import sin
+from typing import TYPE_CHECKING
+from typing import Any
+
+from compas.geometry import Arc
+from compas.geometry import Circle
+from compas.geometry import ConicalSurface
+from compas.geometry import CylindricalSurface
+from compas.geometry import Frame
+from compas.geometry import Line
+from compas.geometry import PlanarSurface
+from compas.geometry import SphericalSurface
+from compas.geometry import ToroidalSurface
+from compas.geometry.brep.errors import BrepInvalidError
+from OCP import Standard
+from OCP.Bnd import Bnd_Box2d
+from OCP.BndLib import BndLib_Add2dCurve
+from OCP.BRep import BRep_Builder
+from OCP.BRep import BRep_Tool
+from OCP.BRepAdaptor import BRepAdaptor_Curve
+from OCP.BRepAdaptor import BRepAdaptor_Curve2d
+from OCP.BRepAdaptor import BRepAdaptor_Surface
+from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeEdge
+from OCP.BRepCheck import BRepCheck_Analyzer
+from OCP.BRepClass3d import BRepClass3d
+from OCP.BRepTools import BRepTools
+from OCP.BRepTools import BRepTools_WireExplorer
+from OCP.Geom import Geom_BSplineCurve
+from OCP.Geom import Geom_BSplineSurface
+from OCP.Geom import Geom_Circle
+from OCP.Geom import Geom_ConicalSurface
+from OCP.Geom import Geom_CylindricalSurface
+from OCP.Geom import Geom_Line
+from OCP.Geom import Geom_Plane
+from OCP.Geom import Geom_SphericalSurface
+from OCP.Geom import Geom_ToroidalSurface
+from OCP.Geom2d import Geom2d_BSplineCurve
+from OCP.Geom2d import Geom2d_Circle
+from OCP.Geom2d import Geom2d_Line
+from OCP.GeomAbs import GeomAbs_BSplineCurve
+from OCP.GeomAbs import GeomAbs_BSplineSurface
+from OCP.GeomAbs import GeomAbs_Circle
+from OCP.GeomAbs import GeomAbs_Cone
+from OCP.GeomAbs import GeomAbs_Cylinder
+from OCP.GeomAbs import GeomAbs_Line
+from OCP.GeomAbs import GeomAbs_Plane
+from OCP.GeomAbs import GeomAbs_Sphere
+from OCP.GeomAbs import GeomAbs_Torus
+from OCP.GeomAdaptor import GeomAdaptor_Surface
+from OCP.gp import gp_Ax2
+from OCP.gp import gp_Ax3
+from OCP.gp import gp_Ax22d
+from OCP.gp import gp_Circ2d
+from OCP.gp import gp_Dir
+from OCP.gp import gp_Dir2d
+from OCP.gp import gp_Pnt
+from OCP.gp import gp_Pnt2d
+from OCP.gp import gp_Vec
+from OCP.gp import gp_Vec2d
+from OCP.TopAbs import TopAbs_COMPOUND
+from OCP.TopAbs import TopAbs_EDGE
+from OCP.TopAbs import TopAbs_FACE
+from OCP.TopAbs import TopAbs_FORWARD
+from OCP.TopAbs import TopAbs_REVERSED
+from OCP.TopAbs import TopAbs_SOLID
+from OCP.TopAbs import TopAbs_VERTEX
+from OCP.TopExp import TopExp
+from OCP.TopoDS import TopoDS_Compound
+from OCP.TopoDS import TopoDS_Edge
+from OCP.TopoDS import TopoDS_Face
+from OCP.TopoDS import TopoDS_Iterator
+from OCP.TopoDS import TopoDS_Shape
+from OCP.TopoDS import TopoDS_Shell
+from OCP.TopoDS import TopoDS_Solid
+from OCP.TopoDS import TopoDS_Vertex
+from OCP.TopoDS import TopoDS_Wire
+
+from ._compat import TColgp_Array1OfPnt
+from ._compat import TColgp_Array1OfPnt2d
+from ._compat import TColgp_Array2OfPnt
+from ._compat import TColStd_Array1OfInteger
+from ._compat import TColStd_Array1OfReal
+from ._compat import TColStd_Array2OfReal
+from ._compat import TopoDS
+from ._compat import TopTools_IndexedMapOfShape
+
+if TYPE_CHECKING:
+    from compas.geometry import BrepInterchangeData
+
+_TOLERANCE = 1e-7
+_PERIOD = 2 * pi
+_IDENTITY_UV = ((1.0, 0.0), (1.0, 0.0))
+# OCP binds each OCCT exception directly to Exception, without a shared base.
+_KERNEL_ERRORS = (RuntimeError, *(error for name, error in vars(Standard).items() if name.startswith("Standard_") and isinstance(error, type) and issubclass(error, Exception)))
+
+
+# =============================================================================
+# Native helpers
+# =============================================================================
+
+
+def _coordinates(native):
+    return list(native.Coord())
+
+
+def _floats1(numbers):
+    array = TColStd_Array1OfReal(1, len(numbers))
+    for index, number in enumerate(numbers, 1):
+        array.SetValue(index, number)
+    return array
+
+
+def _integers1(numbers):
+    array = TColStd_Array1OfInteger(1, len(numbers))
+    for index, number in enumerate(numbers, 1):
+        array.SetValue(index, number)
+    return array
+
+
+def _floats2(rows):
+    # The record layout is rows[v][u]; OCC arrays are indexed (u, v).
+    array = TColStd_Array2OfReal(1, len(rows[0]), 1, len(rows))
+    for v, row in enumerate(rows, 1):
+        for u, number in enumerate(row, 1):
+            array.SetValue(u, v, number)
+    return array
+
+
+def _ax2(frame):
+    return gp_Ax2(gp_Pnt(*frame.point), gp_Dir(*frame.zaxis), gp_Dir(*frame.xaxis))
+
+
+def _ax3(frame):
+    return gp_Ax3(gp_Pnt(*frame.point), gp_Dir(*frame.zaxis), gp_Dir(*frame.xaxis))
+
+
+def _box_limits(box):
+    if hasattr(box, "GetXMin"):  # OCP >= 8, where Get() has an unconvertible overload
+        return box.GetXMin(), box.GetYMin(), box.GetXMax(), box.GetYMax()
+    return box.Get()
+
+
+def _shape_index(shape, kind):
+    index = TopTools_IndexedMapOfShape()
+    TopExp.MapShapes_s(shape, kind, index)
+    return index
+
+
+def _shapes(index):
+    return (index.FindKey(position) for position in range(1, index.Size() + 1))
+
+
+def _children(shape):
+    iterator = TopoDS_Iterator(shape)
+    while iterator.More():
+        yield iterator.Value()
+        iterator.Next()
+
+
+def _reversed(shape):
+    orientation = shape.Orientation()
+    if orientation not in (TopAbs_FORWARD, TopAbs_REVERSED):
+        raise NotImplementedError("BRep interchange supports forward and reversed OCC topology.")
+    return orientation == TopAbs_REVERSED
+
+
+def _validate_shape(shape):
+    if not BRepCheck_Analyzer(shape, True, False, True).IsValid():
+        raise BrepInvalidError("The OCC boundary representation is invalid.")
+
+
+def _full_knots(count, knot, multiplicity):
+    return [knot(index) for index in range(1, count + 1) for _ in range(multiplicity(index))]
+
+
+def _split_knots(full_knots):
+    groups = [(knot, sum(1 for _ in repeats)) for knot, repeats in groupby(full_knots)]
+    return _floats1([knot for knot, _ in groups]), _integers1([count for _, count in groups])
+
+
+def _parametric_knots(count, knot, multiplicity):
+    indices = range(1, count + 1)
+    return [knot(index) for index in indices], [multiplicity(index) for index in indices]
+
+
+# =============================================================================
+# UV charts
+# =============================================================================
+
+
+def _frame(axes, *, flip_y=False, offset=0.0):
+    xaxis = _coordinates(axes.XDirection())
+    yaxis = _coordinates(axes.YDirection())
+    if flip_y:
+        yaxis = [-value for value in yaxis]
+    point = axes.Location().Translated(gp_Vec(axes.Direction()).Multiplied(offset))
+    return Frame(_coordinates(point), xaxis, yaxis)
+
+
+def _uv_point(point, chart):
+    return [scale * coordinate + shift for coordinate, (scale, shift) in zip(point, chart)]
+
+
+def _uv_reflected(chart):
+    return chart[0][0] * chart[1][0] < 0
+
+
+def _inverse_chart(chart):
+    return tuple((1 / scale, -shift / scale) for scale, shift in chart)
+
+
+def _uv_bounds(box, chart):
+    u_min, v_min, u_max, v_max = _box_limits(box)
+    return [sorted((lo * scale + shift, hi * scale + shift)) for (lo, hi), (scale, shift) in zip(((u_min, u_max), (v_min, v_max)), chart)]
+
+
+# =============================================================================
+# Writer
+# =============================================================================
+
+
+def _surface_record(adaptor):
+    kind = adaptor.GetType()
+    if kind == GeomAbs_Plane:
+        plane = PlanarSurface(1, 1, frame=_frame(adaptor.Plane().Position()))
+        return {"type": "plane", "data": plane.__data__}, _IDENTITY_UV
+    if kind == GeomAbs_Sphere:
+        native = adaptor.Sphere()
+        sphere = SphericalSurface(native.Radius(), frame=_frame(native.Position()))
+        axis_sign = 1 if native.Position().Direct() else -1
+        return {"type": "sphere", "data": sphere.__data__}, ((1 / _PERIOD, 0.0), (-axis_sign / pi, 0.5))
+    if kind == GeomAbs_Cylinder:
+        native = adaptor.Cylinder()
+        cylinder = CylindricalSurface(native.Radius(), frame=_frame(native.Position()))
+        axis_sign = 1 if native.Position().Direct() else -1
+        return {"type": "cylinder", "data": cylinder.__data__}, ((1 / _PERIOD, 0.0), (axis_sign, 0.0))
+    if kind == GeomAbs_Cone:
+        native = adaptor.Cone()
+        angle = native.SemiAngle()
+        base = adaptor.FirstVParameter() if angle < 0 else adaptor.LastVParameter()
+        radius = native.RefRadius() + base * sin(angle)
+        slant = abs(radius / sin(angle))
+        v_scale = (1 if angle < 0 else -1) / slant
+        flip_y = (angle > 0) == native.Position().Direct()
+        frame = _frame(native.Position(), flip_y=flip_y, offset=base * cos(angle))
+        cone = ConicalSurface(radius, slant * cos(angle), frame=frame)
+        return {"type": "cone", "data": cone.__data__}, (((-1 if flip_y else 1) / _PERIOD, 0.0), (v_scale, -base * v_scale))
+    if kind == GeomAbs_Torus:
+        native = adaptor.Torus()
+        torus = ToroidalSurface(native.MajorRadius(), native.MinorRadius(), frame=_frame(native.Position()))
+        axis_sign = 1 if native.Position().Direct() else -1
+        return {"type": "torus", "data": torus.__data__}, ((1 / _PERIOD, 0.0), (axis_sign / _PERIOD, 0.0))
+    if kind != GeomAbs_BSplineSurface:
+        raise NotImplementedError("The OCC support surface has no exact COMPAS interchange representation.")
+
+    surface = adaptor.BSpline()
+    periodic = [surface.IsUPeriodic(), surface.IsVPeriodic()]
+    if any(periodic):
+        # OCP returns the most-derived handle type, so the copy needs no downcast.
+        surface = surface.Copy()
+    if periodic[0]:
+        surface.SetUNotPeriodic()
+    if periodic[1]:
+        surface.SetVNotPeriodic()
+    u_indices = range(1, surface.NbUPoles() + 1)
+    v_indices = range(1, surface.NbVPoles() + 1)
+    knots_u, mults_u = _parametric_knots(surface.NbUKnots(), surface.UKnot, surface.UMultiplicity)
+    knots_v, mults_v = _parametric_knots(surface.NbVKnots(), surface.VKnot, surface.VMultiplicity)
+    return {
+        "type": "nurbs",
+        "data": {
+            "degree_u": surface.UDegree(),
+            "degree_v": surface.VDegree(),
+            "knots_u": knots_u,
+            "knots_v": knots_v,
+            "mults_u": mults_u,
+            "mults_v": mults_v,
+            "control_points": [[_coordinates(surface.Pole(u, v)) for u in u_indices] for v in v_indices],
+            "weights": [[surface.Weight(u, v) for u in u_indices] for v in v_indices],
+            "is_periodic_u": periodic[0],
+            "is_periodic_v": periodic[1],
+        },
+    }, _IDENTITY_UV
+
+
+def _circle_record(adaptor, reversed_curve, chart):
+    native = adaptor.Circle()
+    start, end = adaptor.FirstParameter(), adaptor.LastParameter()
+    angle = end if reversed_curve else start
+    xaxis = _coordinates(native.XAxis().Direction())
+    yaxis = _coordinates(native.YAxis().Direction())
+    tangent = [-x * sin(angle) + y * cos(angle) for x, y in zip(xaxis, yaxis)]
+    radial = [x * cos(angle) + y * sin(angle) for x, y in zip(xaxis, yaxis)]
+    if reversed_curve:
+        tangent = [-value for value in tangent]
+    center = _coordinates(native.Location())
+    if len(center) == 2:
+        # Circular pcurves require a uniform scaling to remain circular.
+        scales = [scale for scale, _ in chart]
+        if abs(abs(scales[0]) - abs(scales[1])) > _TOLERANCE:
+            raise NotImplementedError("A circular pcurve cannot be converted to a nonuniform UV chart.")
+        center = [*_uv_point(center, chart), 0.0]
+        radial = [*(value * scale for value, scale in zip(radial, scales)), 0.0]
+        tangent = [*(value * scale for value, scale in zip(tangent, scales)), 0.0]
+        radius = native.Radius() * abs(scales[0])
+    else:
+        radius = native.Radius()
+    frame = Frame(center, radial, tangent)
+    sweep = end - start
+    if abs(sweep - _PERIOD) < _TOLERANCE:
+        return {"type": "circle", "data": Circle(radius, frame=frame).__data__}, [0.0, _PERIOD]
+    return {"type": "arc", "data": Arc(radius, 0.0, sweep, frame=frame).__data__}, [0.0, sweep]
+
+
+def _curve_record(adaptor, *, chart=None, reversed_trim=False):
+    start, end = adaptor.FirstParameter(), adaptor.LastParameter()
+    kind = adaptor.GetType()
+    if kind == GeomAbs_Line:
+        points = [_coordinates(adaptor.Value(parameter)) for parameter in (start, end)]
+        if reversed_trim:
+            points.reverse()
+        if chart is not None:
+            points = [_uv_point(point, chart) for point in points]
+            return {"type": "line", "points": points}, [0.0, dist(*points)]
+        first, last = points
+        return {"type": "line", "data": Line(first, last).__data__}, [0.0, dist(first, last)]
+    if kind == GeomAbs_Circle:
+        return _circle_record(adaptor, reversed_trim, chart)
+    if kind != GeomAbs_BSplineCurve:
+        raise NotImplementedError("The OCC boundary curve has no exact COMPAS interchange representation.")
+
+    curve = adaptor.BSpline()
+    if curve.IsPeriodic():
+        raise NotImplementedError("Periodic OCC edge and trim curves are unsupported.")
+    knots = _full_knots(curve.NbKnots(), curve.Knot, curve.Multiplicity)
+    points = [_coordinates(curve.Pole(index)) for index in range(1, curve.NbPoles() + 1)]
+    weights = [curve.Weight(index) for index in range(1, curve.NbPoles() + 1)]
+    if reversed_trim:
+        start, end = curve.ReversedParameter(end), curve.ReversedParameter(start)
+        knots = [curve.ReversedParameter(knot) for knot in reversed(knots)]
+        points.reverse()
+        weights.reverse()
+    if chart is not None:
+        return {
+            "type": "nurbs",
+            "degree": curve.Degree(),
+            "points": [_uv_point(point, chart) for point in points],
+            "weights": weights,
+            "knots": knots,
+        }, [start, end]
+    distinct = [(knot, sum(1 for _ in group)) for knot, group in groupby(knots)]
+    return {
+        "type": "nurbs",
+        "data": {
+            "degree": curve.Degree(),
+            "points": points,
+            "weights": weights,
+            "knots": [knot for knot, _ in distinct],
+            "multiplicities": [mult for _, mult in distinct],
+            "is_periodic": False,
+        },
+    }, [start, end]
+
+
+def _edge_record(edge, vertex_index, vertices):
+    start = vertex_index.FindIndex(TopExp.FirstVertex_s(edge)) - 1
+    end = vertex_index.FindIndex(TopExp.LastVertex_s(edge)) - 1
+    curve, domain = _curve_record(BRepAdaptor_Curve(edge))
+    if curve["type"] == "line":
+        # Lines use a canonical length interval measured between topological vertices.
+        curve["data"] = Line(vertices[start], vertices[end]).__data__
+        domain = [0.0, dist(vertices[start], vertices[end])]
+    return {"vertices": [start, end], "curve": curve, "domain": domain}
+
+
+def _pole_index(edge, vertex_index):
+    first, last = TopExp.FirstVertex_s(edge), TopExp.LastVertex_s(edge)
+    if first.IsNull() or not first.IsSame(last) or BRep_Tool.Curve_s(edge, 0.0, 0.0) is not None:
+        raise NotImplementedError("The OCC degenerated edge must have one pole vertex and no 3D curve.")
+    return vertex_index.FindIndex(first) - 1
+
+
+def _face_record(shape, vertex_index, edge_index, edge_ids):
+    face = TopoDS.Face(shape.Oriented(TopAbs_FORWARD))
+    surface, chart = _surface_record(BRepAdaptor_Surface(face))
+    reflected = _uv_reflected(chart)
+    outer = BRepTools.OuterWire_s(face)
+    uv_box = Bnd_Box2d()
+    loops = []
+    for child in _children(face):
+        wire = TopoDS.Wire(child)
+        trims = []
+        explorer = BRepTools_WireExplorer(wire, face)
+        while explorer.More():
+            edge = explorer.Current()
+            adaptor = BRepAdaptor_Curve2d(edge, face)
+            BndLib_Add2dCurve.AddOptimal_s(adaptor.Curve(), adaptor.FirstParameter(), adaptor.LastParameter(), 0.0, uv_box)
+            reversed_trim = _reversed(edge) != reflected
+            curve, domain = _curve_record(adaptor, chart=chart, reversed_trim=reversed_trim)
+            if BRep_Tool.Degenerated_s(edge):
+                topology = {"edge": None, "vertex": _pole_index(edge, vertex_index)}
+            else:
+                edge_id = edge_ids[edge_index.FindIndex(edge)]
+                topology = {"edge": edge_id, "reversed": reversed_trim}
+            trims.append({**topology, "curve": curve, "domain": domain})
+            explorer.Next()
+        if len(trims) != wire.NbChildren():
+            raise BrepInvalidError("Could not traverse all OCC edge uses in a face loop.")
+        if reflected:
+            trims.reverse()
+        loops.append({"role": "outer" if wire.IsSame(outer) else "inner", "trims": trims})
+    return {"surface": surface, "uv_bounds": _uv_bounds(uv_box, chart), "reversed": _reversed(shape) != reflected, "loops": loops}
+
+
+def _shell_records(shape, face_index):
+    outer = BRepClass3d.OuterShell_s(TopoDS.Solid(shape))
+    if outer.IsNull():
+        raise BrepInvalidError("The OCC solid has no identifiable outer shell.")
+    return [
+        {
+            "role": "outer" if shell.IsSame(outer) else "inner",
+            "faces": [face_index.FindIndex(face) - 1 for face in _shapes(_shape_index(shell, TopAbs_FACE))],
+        }
+        for shell in _children(shape)
+    ]
+
+
+def _component_record(shape):
+    vertex_index = _shape_index(shape, TopAbs_VERTEX)
+    vertices = [_coordinates(BRep_Tool.Pnt_s(TopoDS.Vertex(vertex))) for vertex in _shapes(vertex_index)]
+    edge_index = _shape_index(shape, TopAbs_EDGE)
+    edge_ids = {}
+    edges = []
+    for native_index, item in enumerate(_shapes(edge_index), 1):
+        edge = TopoDS.Edge(item)
+        if BRep_Tool.Degenerated_s(edge):
+            continue
+        edge_ids[native_index] = len(edges)
+        edges.append(_edge_record(edge, vertex_index, vertices))
+    face_index = _shape_index(shape, TopAbs_FACE)
+    faces = [_face_record(face, vertex_index, edge_index, edge_ids) for face in _shapes(face_index)]
+    face_only = shape.ShapeType() == TopAbs_FACE
+    record = {"kind": "face" if face_only else "solid", "vertices": vertices, "edges": edges, "faces": faces}
+    if not face_only:
+        record["shells"] = _shell_records(shape, face_index)
+    return record
+
+
+def write_brep(native: Any, *, units: str) -> BrepInterchangeData:
+    """Extract indexed geometry and topology from an OCP face or solid assembly.
+
+    Parameters
+    ----------
+    native
+        A face, a solid, or a compound of at least two solids.
+    units
+        The model units of the native coordinates. Only `"mm"` is supported.
+
+    Returns
+    -------
+    BrepInterchangeData
+        The shared COMPAS BRep interchange record.
+
+    Raises
+    ------
+    TypeError
+        If `native` is not a `TopoDS_Shape`.
+    BrepInvalidError
+        If the shape is null or fails the OCC validity check.
+    NotImplementedError
+        If the topology, geometry, or units have no interchange representation.
+
+    """
+    if not isinstance(native, TopoDS_Shape):
+        raise TypeError("OCC BRep interchange requires a native TopoDS_Shape.")
+    if native.IsNull():
+        raise BrepInvalidError("Cannot export a null OCC boundary representation.")
+    _validate_shape(native)
+    if units != "mm":
+        raise NotImplementedError("The OCC interchange codec currently supports millimetres.")
+
+    kind = native.ShapeType()
+    if kind == TopAbs_COMPOUND:
+        solids = list(_children(native))
+        if len(solids) < 2 or any(shape.ShapeType() != TopAbs_SOLID for shape in solids):
+            raise NotImplementedError("OCC interchange compounds require at least two direct solid children.")
+        label = "compound"
+    elif kind in (TopAbs_FACE, TopAbs_SOLID):
+        solids = [native]
+        label = "face" if kind == TopAbs_FACE else "solid"
+    else:
+        raise NotImplementedError("OCC BRep interchange supports faces, solids, and compounds of solids.")
+
+    model_tolerance = max(_TOLERANCE, *(BRep_Tool.MaxTolerance_s(native, kind) for kind in (TopAbs_VERTEX, TopAbs_EDGE, TopAbs_FACE)))
+    data = {
+        "schema": "compas.brep.interchange",
+        "version": 1,
+        "kind": label,
+        "units": units,
+        "tolerances": {"model": model_tolerance, "uv": _TOLERANCE},
+        "components": [_component_record(shape) for shape in solids],
+    }
+    # The core entry point validates the full record structure on return.
+    return data  # type: ignore[return-value]
+
+
+# =============================================================================
+# Reader
+# =============================================================================
+
+
+def _make_surface(record):
+    kind = record["type"]
+    data = record["data"]
+    if kind != "nurbs":
+        axes = _ax3(Frame.__from_data__(data["frame"]))
+        if kind == "plane":
+            return Geom_Plane(axes), _IDENTITY_UV
+        if kind == "sphere":
+            return Geom_SphericalSurface(axes, data["radius"]), ((1 / _PERIOD, 0.0), (-1 / pi, 0.5))
+        if kind == "cylinder":
+            return Geom_CylindricalSurface(axes, data["radius"]), ((1 / _PERIOD, 0.0), (1.0, 0.0))
+        if kind == "cone":
+            radius, height = data["radius"], data["height"]
+            angle = -atan2(radius, height)
+            return Geom_ConicalSurface(axes, angle, radius), ((1 / _PERIOD, 0.0), (1 / hypot(radius, height), 0.0))
+        if kind == "torus":
+            return Geom_ToroidalSurface(axes, data["radius_axis"], data["radius_pipe"]), ((1 / _PERIOD, 0.0), (1 / _PERIOD, 0.0))
+        raise NotImplementedError("The declared COMPAS surface is unsupported by OCC BRep interchange.")
+
+    points = data["control_points"]
+    poles = TColgp_Array2OfPnt(1, len(points[0]), 1, len(points))
+    for v, row in enumerate(points, 1):
+        for u, point in enumerate(row, 1):
+            poles.SetValue(u, v, gp_Pnt(*point))
+    u_knots, v_knots = _floats1(data["knots_u"]), _floats1(data["knots_v"])
+    u_mults, v_mults = _integers1(data["mults_u"]), _integers1(data["mults_v"])
+    surface = Geom_BSplineSurface(poles, _floats2(data["weights"]), u_knots, v_knots, u_mults, v_mults, data["degree_u"], data["degree_v"], False, False)
+    if data["is_periodic_u"]:
+        surface.SetUPeriodic()
+    if data["is_periodic_v"]:
+        surface.SetVPeriodic()
+    if (data["is_periodic_u"] or data["is_periodic_v"]) and _surface_record(GeomAdaptor_Surface(surface))[0] != record:
+        raise BrepInvalidError("OCC could not restore periodicity with the declared poles and knots.")
+    return surface, _IDENTITY_UV
+
+
+def _make_curve3d(record):
+    curve, domain = record["curve"], record["domain"]
+    data = curve["data"]
+    if curve["type"] == "line":
+        first, last = data["start"], data["end"]
+        length = dist(first, last)
+        if abs(domain[0]) > _TOLERANCE or abs(domain[1] - length) > _TOLERANCE:
+            raise NotImplementedError("OCC linear edges require length parameter intervals starting at zero.")
+        direction = [end - start for start, end in zip(first, last)]
+        return Geom_Line(gp_Pnt(*first), gp_Dir(*direction)), domain
+    if curve["type"] in ("arc", "circle"):
+        return Geom_Circle(_ax2(Frame.__from_data__(data["frame"])), data["radius"]), domain
+    if data["is_periodic"]:
+        raise NotImplementedError("Periodic OCC B-spline edges are unsupported.")
+    points = data["points"]
+    poles = TColgp_Array1OfPnt(1, len(points))
+    for index, point in enumerate(points, 1):
+        poles.SetValue(index, gp_Pnt(*point))
+    native = Geom_BSplineCurve(poles, _floats1(data["weights"]), _floats1(data["knots"]), _integers1(data["multiplicities"]), data["degree"], False)
+    return native, domain
+
+
+def _make_circle2d(data, source, target, chart, reversed_curve):
+    if abs((source[1] - source[0]) - (target[1] - target[0])) > _TOLERANCE:
+        raise NotImplementedError("An OCC circular pcurve requires a radian interval.")
+    scales = [scale for scale, _ in chart]
+    if abs(abs(scales[0]) - abs(scales[1])) > _TOLERANCE:
+        raise NotImplementedError("A circular pcurve cannot be converted from a nonuniform UV chart.")
+    frame = data["frame"]
+    sign = -1 if reversed_curve else 1
+    angle = source[1] + target[0] if reversed_curve else source[0] - target[0]
+    radial, tangent = [], []
+    for x, y, scale in zip(frame["xaxis"], frame["yaxis"], scales):
+        radial.append((x * cos(angle) + y * sin(angle)) * scale)
+        tangent.append((-x * sin(angle) + y * cos(angle)) * scale * sign)
+    center = _uv_point(frame["point"][:2], chart)
+    axes = gp_Ax22d(gp_Pnt2d(*center), gp_Dir2d(*radial), gp_Dir2d(*tangent))
+    return Geom2d_Circle(gp_Circ2d(axes, data["radius"] * abs(scales[0])))
+
+
+def _make_curve2d(record, chart, domain, *, reversed_curve):
+    curve, source = record["curve"], record["domain"]
+    if curve["type"] in ("arc", "circle"):
+        return _make_circle2d(curve["data"], source, domain, chart, reversed_curve)
+    points = [_uv_point(point, chart) for point in curve["points"]]
+    if curve["type"] == "line":
+        if reversed_curve:
+            points.reverse()
+        first, last = points
+        length = dist(first, last)
+        if abs(domain[1] - domain[0] - length) <= _TOLERANCE:
+            direction = gp_Dir2d(*(end - start for start, end in zip(first, last)))
+            origin = gp_Pnt2d(*first).Translated(gp_Vec2d(direction).Multiplied(-domain[0]))
+            return Geom2d_Line(origin, direction)
+        # An exact degree-one spline supplies a different parameter speed.
+        degree, knots, weights = 1, [domain[0]] * 2 + [domain[1]] * 2, [1.0, 1.0]
+    else:
+        degree, knots, weights = curve["degree"], curve["knots"], curve["weights"]
+        if reversed_curve:
+            points.reverse()
+            weights = list(reversed(weights))
+            knots = [source[0] + source[1] - knot for knot in reversed(knots)]
+        scale = (domain[1] - domain[0]) / (source[1] - source[0])
+        knots = [domain[0] + (knot - source[0]) * scale for knot in knots]
+    poles = TColgp_Array1OfPnt2d(1, len(points))
+    for index, point in enumerate(points, 1):
+        poles.SetValue(index, gp_Pnt2d(*point))
+    native_knots, multiplicities = _split_knots(knots)
+    return Geom2d_BSplineCurve(poles, _floats1(weights), native_knots, multiplicities, degree, False)
+
+
+def _check_lift(surface, pcurve, domain, point_at, tolerance):
+    start, end = domain
+    for step in range(9):
+        parameter = start + (end - start) * (step / 8)
+        uv = pcurve.Value(parameter)
+        if surface.Value(uv.X(), uv.Y()).Distance(point_at(parameter)) > tolerance:
+            raise BrepInvalidError("The OCC UV trim does not lift to its associated edge or pole.")
+
+
+def _make_singular_edge(builder, face, vertex, pcurve, domain, tolerance):
+    edge = TopoDS_Edge()
+    builder.MakeEdge(edge)
+    builder.Add(edge, vertex.Oriented(TopAbs_FORWARD))
+    builder.Add(edge, vertex.Oriented(TopAbs_REVERSED))
+    builder.UpdateEdge(edge, pcurve, face, tolerance)
+    builder.Range(edge, face, *domain)
+    builder.Degenerated(edge, True)
+    builder.SameRange(edge, True)
+    builder.SameParameter(edge, True)
+    return edge
+
+
+def _make_face(builder, record, vertices, native_edges, native_curves, edges, tolerances):
+    model_tolerance = tolerances["model"]
+    surface, chart = _make_surface(record["surface"])
+    reflected = _uv_reflected(chart)
+    wire_to_native = _inverse_chart(chart)
+    face = TopoDS_Face()
+    builder.MakeFace(face, surface, model_tolerance)
+    uses = {}
+    uv_box = Bnd_Box2d()
+    declared_outer = None
+    for loop in record["loops"]:
+        wire = TopoDS_Wire()
+        builder.MakeWire(wire)
+        for trim in reversed(loop["trims"]) if reflected else loop["trims"]:
+            edge_id = trim["edge"]
+            domain = trim["domain"] if edge_id is None else edges[edge_id]["domain"]
+            reversed_trim = reflected if edge_id is None else trim["reversed"]
+            pcurve = _make_curve2d(trim, wire_to_native, domain, reversed_curve=reversed_trim)
+            BndLib_Add2dCurve.AddOptimal_s(pcurve, domain[0], domain[1], 0.0, uv_box)
+            if edge_id is None:
+                vertex = vertices[trim["vertex"]]
+                point = BRep_Tool.Pnt_s(vertex)
+                _check_lift(surface, pcurve, domain, lambda _: point, model_tolerance)
+                edge = _make_singular_edge(builder, face, vertex, pcurve, domain, model_tolerance)
+            else:
+                _check_lift(surface, pcurve, domain, native_curves[edge_id].Value, model_tolerance)
+                uses.setdefault(edge_id, {})[reversed_trim != reflected] = pcurve
+                edge = native_edges[edge_id]
+            builder.Add(wire, edge.Reversed() if reversed_trim != reflected else edge)
+        wire.Closed(True)
+        builder.Add(face, wire)
+        if loop["role"] == "outer":
+            declared_outer = wire
+
+    for index, pcurves in uses.items():
+        edge = native_edges[index]
+        if len(pcurves) == 2:
+            # OCC orders a face's two pcurves by forward, then reversed edge use.
+            builder.UpdateEdge(edge, pcurves[False], pcurves[True], face, model_tolerance)
+        else:
+            builder.UpdateEdge(edge, next(iter(pcurves.values())), face, model_tolerance)
+        builder.Range(edge, face, *edges[index]["domain"])
+    if declared_outer is None or not BRepTools.OuterWire_s(face).IsSame(declared_outer):
+        raise ValueError("The declared outer loop differs from the native OCC outer wire.")
+    for measured, declared in zip(_uv_bounds(uv_box, chart), record["uv_bounds"]):
+        if any(abs(actual - expected) > tolerances["uv"] for actual, expected in zip(measured, declared)):
+            raise ValueError("Face uv_bounds do not match the trim extents.")
+    if record["reversed"] != reflected:
+        face.Reverse()
+    return face
+
+
+def _make_solid(builder, faces, shell_records):
+    solid = TopoDS_Solid()
+    builder.MakeSolid(solid)
+    declared_outer = None
+    for record in shell_records:
+        shell = TopoDS_Shell()
+        builder.MakeShell(shell)
+        for index in record["faces"]:
+            builder.Add(shell, faces[index])
+        shell.Closed(True)
+        builder.Add(solid, shell)
+        if record["role"] == "outer":
+            declared_outer = shell
+    if declared_outer is None or not BRepClass3d.OuterShell_s(solid).IsSame(declared_outer):
+        raise BrepInvalidError("The declared outer shell differs from the native OCC outer shell.")
+    return solid
+
+
+def _make_component(builder, record, tolerances):
+    tolerance = tolerances["model"]
+    vertices = []
+    for point in record["vertices"]:
+        vertex = TopoDS_Vertex()
+        builder.MakeVertex(vertex, gp_Pnt(*point), tolerance)
+        vertices.append(vertex)
+    native_edges, native_curves = [], []
+    for edge_record in record["edges"]:
+        curve, domain = _make_curve3d(edge_record)
+        start, end = edge_record["vertices"]
+        for parameter, vertex in zip(domain, (vertices[start], vertices[end])):
+            if curve.Value(parameter).Distance(BRep_Tool.Pnt_s(vertex)) > tolerance:
+                raise BrepInvalidError("The OCC edge curve does not meet its declared vertex.")
+        edge = BRepBuilderAPI_MakeEdge(curve, vertices[start], vertices[end], *domain).Edge()
+        builder.UpdateEdge(edge, tolerance)
+        native_edges.append(edge)
+        native_curves.append(curve)
+    faces = [_make_face(builder, face, vertices, native_edges, native_curves, record["edges"], tolerances) for face in record["faces"]]
+    for edge in native_edges:
+        builder.SameRange(edge, True)
+        builder.SameParameter(edge, True)
+    if record["kind"] == "solid":
+        return _make_solid(builder, faces, record["shells"])
+    (face,) = faces
+    return face
+
+
+def read_brep(data: BrepInterchangeData) -> TopoDS_Shape:
+    """Reconstruct validated COMPAS BRep JSON as an OCP shape without sewing.
+
+    Parameters
+    ----------
+    data
+        A shared COMPAS BRep interchange record in millimetres.
+
+    Returns
+    -------
+    TopoDS_Shape
+        A face, a solid, or a compound of solids.
+
+    Raises
+    ------
+    BrepInvalidError
+        If the record does not describe a valid OCC boundary representation.
+    ValueError
+        If declared loop roles or UV bounds contradict the trims.
+    NotImplementedError
+        If the record uses geometry or units this codec does not support.
+
+    """
+    if data["units"] != "mm":
+        raise NotImplementedError("The OCC interchange codec currently supports millimetres.")
+    builder = BRep_Builder()
+    try:
+        parts = [_make_component(builder, component, data["tolerances"]) for component in data["components"]]
+        if data["kind"] == "compound":
+            shape = TopoDS_Compound()
+            builder.MakeCompound(shape)
+            for part in parts:
+                builder.Add(shape, part)
+        else:
+            (shape,) = parts
+        _validate_shape(shape)
+    except NotImplementedError:
+        raise
+    except _KERNEL_ERRORS as error:
+        raise BrepInvalidError(f"OCC could not reconstruct the boundary representation. {error}") from error
+    return shape
