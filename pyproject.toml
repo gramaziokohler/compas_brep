@@ -17,7 +17,7 @@ authors = [
 requires-python = ">=3.9"
 license = { file = "LICENSE" }
 dependencies = [
-    "compas>=3.0.0.dev0,<4",
+    "compas>=3,<4",
     "numpy",
     "scipy",
 ]
