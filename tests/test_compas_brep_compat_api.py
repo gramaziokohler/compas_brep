@@ -54,7 +54,7 @@ def test_opposite_box_faces_report_opposite_normals(box_brep):
 
 def test_face_normal_matches_boundary_winding(box_brep):
     for face in box_brep.faces:
-        assert face.normal_at().dot(face.to_polygon().normal()) == pytest.approx(1.0)
+        assert face.normal_at().dot(face.to_polygon().normal) == pytest.approx(1.0)
 
 
 def test_face_normals_point_away_from_solid(holed_brep):

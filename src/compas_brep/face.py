@@ -175,11 +175,11 @@ class BrepFace(CoreBrepFace):
 
     @property
     def area(self) -> float:
-        return self.to_polygon().area()
+        return self.to_polygon().area
 
     @property
     def centroid(self) -> Point:
-        return self.to_polygon().centroid()
+        return self.to_polygon().centroid
 
     @property
     def is_reversed(self) -> bool:
