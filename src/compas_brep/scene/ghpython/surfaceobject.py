@@ -8,9 +8,10 @@ from compas_ghpython.scene import GHSceneObject  # type: ignore
 from compas_rhino.conversions import transformation_to_rhino  # type: ignore
 
 from compas_brep.backend import nurbs_surface_to_rhino
+from compas_brep.scene import GeometryObjectCompat
 
 
-class NurbsSurfaceObject(GHSceneObject):
+class NurbsSurfaceObject(GHSceneObject, GeometryObjectCompat):
     """Scene object for outputting a compas_brep NurbsSurface as Grasshopper geometry."""
 
     def draw(self) -> list[Any]:

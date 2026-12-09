@@ -188,3 +188,14 @@ def test_analytic_surface_tessellation_tessellate_cylindrical_surface(cylinder_f
     mesh = Mesh.from_vertices_and_faces(vertices, faces)
     assert mesh.number_of_vertices() > 0
     assert mesh.number_of_faces() > 0
+
+
+def test_analytic_surface_tessellation_tessellate_parametric_surface_helper(cylinder_face):
+    """The shared tessellation helper produces a non-empty mesh for CylindricalSurface."""
+    pytest.importorskip("compas_viewer", exc_type=ImportError)  # COMPAS 2 only; no released compas_viewer imports on COMPAS 3
+    from compas_brep.scene.viewer.surfaceobject import _tessellate_parametric_surface
+
+    mesh, boundaries = _tessellate_parametric_surface(cylinder_face.surface, 16, 8)
+    assert mesh.number_of_vertices() > 0
+    assert mesh.number_of_faces() > 0
+    assert len(boundaries) == 4
