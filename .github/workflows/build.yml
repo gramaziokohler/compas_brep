@@ -15,6 +15,9 @@ jobs:
   build:
     if: "!contains(github.event.pull_request.labels.*.name, 'docs-only')"
     runs-on: ubuntu-latest
+    env:
+      # ci@v2's uv sync would otherwise follow .python-version and ignore the matrix.
+      UV_PYTHON: ${{ matrix.python-version }}
 
     strategy:
       fail-fast: false
