@@ -3,11 +3,11 @@
 Two things moved between OCP 7 and OCP 8. This module absorbs both, so the
 rest of the backend can keep using one spelling.
 
-**Collection arrays.** OCCT 8.0 replaced the hand-instantiated ``TColStd_*`` /
-``TColgp_*`` array typedefs with templated ``NCollection`` instantiations, which
-OCP 8 exposes under ``OCP.collections`` with mangled names (``Array1_double``,
-``Array1_gp_Pnt``, ...). The underlying C++ types are unchanged; only the
-binding location moved. They are re-exported here under their OCCT 7 names.
+**Collections.** OCCT 8.0 replaced the hand-instantiated ``TColStd_*`` /
+``TColgp_*`` array typedefs and ``TopTools_IndexedMapOfShape`` with templated
+``NCollection`` instantiations, which OCP 8 exposes under ``OCP.collections``
+with mangled names (``Array1_double``, ``Array1_gp_Pnt``, ...). The underlying
+C++ types are unchanged; only the binding location moved. They are re-exported here under their OCCT 7 names.
 
 **TopoDS downcasts.** ``OCP.TopoDS.TopoDS`` is a pybind11 *class* in OCP 7.8,
 exposing the static downcasts with a ``_s`` suffix (``TopoDS.Face_s``). In 7.9
@@ -53,6 +53,11 @@ except ImportError:  # OCP >= 8 / OCCT >= 8.0
     from OCP.collections import Array2_double as TColStd_Array2OfReal
     from OCP.collections import Array2_gp_Pnt as TColgp_Array2OfPnt
 
+try:  # OCP < 8 / OCCT < 8.0
+    from OCP.TopTools import TopTools_IndexedMapOfShape as TopTools_IndexedMapOfShape
+except ImportError:  # OCP >= 8 / OCCT >= 8.0
+    from OCP.collections import IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher as TopTools_IndexedMapOfShape
+
 __all__ = [
     "TopoDS",
     "TColStd_Array1OfInteger",
@@ -61,4 +66,5 @@ __all__ = [
     "TColgp_Array1OfPnt",
     "TColgp_Array1OfPnt2d",
     "TColgp_Array2OfPnt",
+    "TopTools_IndexedMapOfShape",
 ]

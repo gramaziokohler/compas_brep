@@ -53,5 +53,23 @@ edges with curves, faces with surfaces, loops with trims) but as COMPAS
 JSON. See [ADR-0001](https://github.com/gramaziokohler/compas_brep/blob/main/.agents/adr/0001-native-json-brep-exchange.md)
 for the reasoning.
 
+Core `compas.geometry.Brep` objects instead use the shared COMPAS BRep
+interchange of COMPAS 3. The OCP provider registers it as the `ocp` codec,
+which claims native OCP shapes when writing; reading needs the codec and
+units to be named explicitly:
+
+```python
+from compas.data import json_dumps, json_loads
+from compas.geometry import Box, Brep, brep_json_context
+
+brep = Brep.from_box(Box(1))
+with brep_json_context(backend="ocp", units="mm"):
+    restored = json_loads(json_dumps(brep))
+```
+
+The same records are read and written by the `occ` codec of `compas_occ`
+and the `rhino` codec of `compas_rhino`. The codec supports millimetres only
+and does not carry element attributes.
+
 `Brep.to_step` / `Brep.from_step` are separate — for interop with
 third-party CAD tools, not for moving between the two backends.

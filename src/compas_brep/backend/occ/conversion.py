@@ -602,6 +602,13 @@ def _extract_edge_curve_and_domain(
     shift = _edge_parameter_shift(occ_edge)
     domain = (adaptor.FirstParameter() + shift, adaptor.LastParameter() + shift)
 
+    # A collapsed edge (a cone apex) has no 3D curve of its own; the adaptor
+    # reports the surface iso it sits on (a radius-0 circle). Record it as a
+    # zero-length line, which the reader rebuilds as a degenerate edge.
+    if BRep_Tool.Degenerated_s(occ_edge):
+        point = adaptor.Value(adaptor.FirstParameter())
+        return Line(Point(point.X(), point.Y(), point.Z()), Point(point.X(), point.Y(), point.Z())), None
+
     if ctype == GeomAbs_Line:
         first = adaptor.Value(adaptor.FirstParameter())
         last = adaptor.Value(adaptor.LastParameter())
