@@ -15,6 +15,9 @@ jobs:
   build:
     if: "!contains(github.event.pull_request.labels.*.name, 'docs-only')"
     runs-on: ubuntu-latest
+    env:
+      # ci@v2's uv sync would otherwise follow .python-version and ignore the matrix.
+      UV_PYTHON: ${{ matrix.python-version }}
 
     strategy:
       fail-fast: false
@@ -28,7 +31,7 @@ jobs:
       - name: install viewer dependency (libegl1)
         run: sudo apt-get update && sudo apt-get install -y libegl1
 
-      - uses: compas-dev/compas-actions/ci@v1
+      - uses: compas-dev/compas-actions/ci@v2
         with:
           python-version: "${{ matrix.python-version }}"
           extras: "occ,dev"

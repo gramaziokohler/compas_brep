@@ -16,7 +16,7 @@ jobs:
       version: ${{ steps.release.outputs.version }}
       tag: ${{ steps.release.outputs.tag }}
     steps:
-      - uses: compas-dev/compas-actions/release-check@v1
+      - uses: compas-dev/compas-actions/release-check@v2
         id: release
 
   test:
@@ -31,7 +31,7 @@ jobs:
       - name: install viewer dependency (libegl1)
         run: sudo apt-get update && sudo apt-get install -y libegl1
 
-      - uses: compas-dev/compas-actions/ci@v1
+      - uses: compas-dev/compas-actions/ci@v2
         with:
           python-version: ${{ matrix.python }}
           extras: "occ,dev"
@@ -42,7 +42,7 @@ jobs:
     if: needs.release-change.outputs.is-release == 'true'
     runs-on: ubuntu-latest
     steps:
-      - uses: compas-dev/compas-actions/prepare-release@v1
+      - uses: compas-dev/compas-actions/prepare-release@v2
 
   publish:
     needs: [release-change, prepare]
@@ -68,7 +68,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: compas-dev/compas-actions/github-release@v1
+      - uses: compas-dev/compas-actions/github-release@v2
         with:
           github-token: ${{ github.token }}
           tag-name: ${{ needs.release-change.outputs.tag }}
@@ -81,8 +81,9 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: compas-dev/compas-actions/docs@v1
+      - uses: compas-dev/compas-actions/docs@v2
         with:
+          github-token: ${{ github.token }}
           deploy: true
           version: ${{ needs.release-change.outputs.version }}
           extras: docs,dev

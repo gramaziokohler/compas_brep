@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 * Restored the `OCP.wasm` dependency of the `occ` extra for Pyodide/emscripten, which the move to COMPAS 3 dropped by accident.
 * compas_brep now works with both COMPAS 2 and COMPAS 3 (`compas>=2.16,<4`). On COMPAS 2 the scene objects register per context through `__all_plugins__` as before; on COMPAS 3 they register through entry points. The OCP provider for the core `compas.geometry.Brep` is COMPAS 3 only.
+* Moved the GitHub workflows to `compas-actions@v2`, which installs from the locked `uv.lock` and fails CI when the lock is out of date.
 * Core `Brep` serialization now uses the `ocp` interchange codec instead of the removed `brep-serialization` hooks. Declare units and the reader with `brep_json_context(backend="ocp", units="mm")`.
 * Registered the scene support through the `compas.plugins` entry point `compas_brep._scene_plugins`. `Brep`, `NurbsCurve`, and `NurbsSurface` of compas_brep use the stable scene object `compas_brep.scene.BrepGeometryObject`, with `draw` and `clear` operations for the `"Rhino"`, `"Grasshopper"`, and `"Viewer"` contexts.
 * Implemented the separate Brep queries of the COMPAS 3 core Brep contract in the OCP provider, with Brep copies, axis-aligned and oriented bounding boxes, and tessellation into a `Tessellation` with linear and angular deflection.
