@@ -5,8 +5,7 @@ these helpers return Rhino.Geometry instances so they can be passed along
 as Grasshopper output data.
 """
 
-from compas.scene import register_scene_operation
-from compas_ghpython.scene import clear  # type: ignore
+from compas.plugins import plugin
 
 from compas_brep.brep import Brep
 from compas_brep.curves import NurbsCurve
@@ -32,5 +31,17 @@ def draw(scene, sceneobject, runtime):
 
 def register_scene_operations() -> None:
     """Register the draw and clear operations of `BrepGeometryObject` for Grasshopper."""
+    from compas.scene import register_scene_operation
+    from compas_ghpython.scene import clear  # type: ignore
+
     register_scene_operation("Grasshopper", BrepGeometryObject, "draw", draw)
     register_scene_operation("Grasshopper", BrepGeometryObject, "clear", clear)
+
+
+@plugin(category="factories", requires=["Rhino"])
+def register_scene_objects():
+    """Register the helpers as `"Grasshopper"` scene objects on COMPAS 2, which loads this module through `__all_plugins__`."""
+    from compas.scene import register
+
+    for item_type, sceneobject_type in HELPER_TYPES.items():
+        register(item_type, sceneobject_type, context="Grasshopper")

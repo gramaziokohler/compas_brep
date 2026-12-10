@@ -8,9 +8,10 @@ from compas.itertools import pairwise
 from compas_viewer.scene.geometryobject import GeometryObject as ViewerGeometryObject
 
 from compas_brep.curves import NurbsCurve
+from compas_brep.scene import GeometryObjectCompat
 
 
-class NurbsCurveObject(ViewerGeometryObject):
+class NurbsCurveObject(ViewerGeometryObject, GeometryObjectCompat):
     """Viewer scene object for displaying compas_brep NurbsCurve geometry.
 
     Parameters

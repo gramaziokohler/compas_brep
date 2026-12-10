@@ -8,9 +8,10 @@ from compas.tolerance import TOL
 from compas_viewer.scene.geometryobject import GeometryObject as ViewerGeometryObject
 
 from compas_brep.brep import Brep
+from compas_brep.scene import GeometryObjectCompat
 
 
-class BrepObject(ViewerGeometryObject):
+class BrepObject(ViewerGeometryObject, GeometryObjectCompat):
     """Viewer scene object for displaying compas_brep Brep geometry.
 
     Parameters

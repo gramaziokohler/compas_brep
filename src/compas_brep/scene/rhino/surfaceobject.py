@@ -9,9 +9,10 @@ from compas_rhino.conversions import transformation_to_rhino  # type: ignore
 from compas_rhino.scene import RhinoSceneObject  # type: ignore
 
 from compas_brep.backend import nurbs_surface_to_rhino
+from compas_brep.scene import GeometryObjectCompat
 
 
-class RhinoNurbsSurfaceObject(RhinoSceneObject):
+class RhinoNurbsSurfaceObject(RhinoSceneObject, GeometryObjectCompat):
     """Scene object for baking a compas_brep NurbsSurface into the Rhino document."""
 
     def draw(self) -> list[Any]:

@@ -7,7 +7,11 @@ Registers backend markers and applies skip conditions automatically:
 
 from importlib.util import find_spec
 
+import compas
 import pytest
+
+# These cover the COMPAS 3 core Brep provider, which compas 2 does not have.
+collect_ignore = [] if compas.__version__.startswith("3.") else ["test_core_provider.py", "test_brep_interchange.py"]
 
 
 def pytest_addoption(parser):
