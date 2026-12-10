@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+### Changed
+
+### Removed
+
+
+## [1.0.0] 2026-12-10
+
+### Added
+
 * Added the `ocp` codec of the shared COMPAS BRep interchange in `compas_brep.backend.occ.interchange`, an OCP port of the `compas_occ` codec, so core `Brep` objects serialize without `compas_occ`. It claims native OCP shapes for writing, supports millimetres only, and does not carry element attributes.
 
 ### Changed
