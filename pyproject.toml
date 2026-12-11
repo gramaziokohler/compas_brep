@@ -8,7 +8,7 @@ build-backend = "uv_build"
 
 [project]
 name = "compas-brep"
-version = "0.4.2"
+version = "1.0.0"
 description = "Canonical Brep wrapper based on COMPAS framework with pluggable OCC/Rhino backends"
 readme = "README.md"
 authors = [
@@ -79,7 +79,7 @@ addopts = "-m 'not rhino'"
 # ============================================================================
 
 [tool.bumpversion]
-current_version = "0.4.2"
+current_version = "1.0.0"
 message = "Bump version to {new_version}"
 commit = true
 tag = true
