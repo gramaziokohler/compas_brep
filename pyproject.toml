@@ -1,6 +1,6 @@
 [build-system]
-requires = ["uv_build>=0.10.2,<0.11.0"]
-build-backend = "uv_build"
+requires = ["hatchling"]
+build-backend = "hatchling.build"
 
 # ============================================================================
 # project info
@@ -8,7 +8,7 @@ build-backend = "uv_build"
 
 [project]
 name = "compas-brep"
-version = "0.4.2"
+dynamic = ["version"]
 description = "Canonical Brep wrapper based on COMPAS framework with pluggable OCC/Rhino backends"
 readme = "README.md"
 authors = [
@@ -77,6 +77,12 @@ addopts = "-m 'not rhino'"
 # ============================================================================
 # Release 
 # ============================================================================
+
+[tool.hatch.version]
+path = "src/compas_brep/__init__.py"
+
+[tool.hatch.build.targets.sdist]
+include = ["/src", "/README.md", "/LICENSE"]
 
 [tool.bumpversion]
 current_version = "0.4.2"
