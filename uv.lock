@@ -494,7 +494,6 @@ wheels = [
 
 [[package]]
 name = "compas-brep"
-version = "0.4.2"
 source = { editable = "." }
 dependencies = [
     { name = "compas" },
@@ -551,7 +550,7 @@ requires-dist = [
     { name = "twine", marker = "extra == 'dev'" },
     { name = "wheel", marker = "extra == 'dev'" },
 ]
-provides-extras = ["occ", "dev", "docs", "viz"]
+provides-extras = ["dev", "docs", "occ", "viz"]
 
 [[package]]
 name = "compas-invocations2"
