@@ -85,7 +85,7 @@ path = "src/compas_brep/__init__.py"
 include = ["/src", "/README.md", "/LICENSE"]
 
 [tool.bumpversion]
-current_version = "0.4.2"
+current_version = "1.0.0"
 message = "Bump version to {new_version}"
 commit = true
 tag = true
