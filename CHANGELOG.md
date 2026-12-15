@@ -9,11 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-* Added a `tolerance` to the exchange document: the OCC writer stores the shape's largest vertex, edge or face tolerance, the Rhino writer its largest vertex or edge tolerance, and the OCC reader builds every vertex with it. A document without one is read with OCC's default of `1e-7`, as before.
+* Added the shape's `tolerance` to serialized `Brep` data.
 
 ### Changed
 
-* Fixed OCC failing to rebuild a `Brep` with NURBS edges from its own data (issue #25). A closed NURBS edge now gets its parameter range explicitly, and a boolean result whose edge curves miss their vertices by more than `1e-7` rebuilds within its stored tolerance.
+* Fixed deserializing a `Brep` with NURBS edges in OCC (#25).
 
 ### Removed
 
