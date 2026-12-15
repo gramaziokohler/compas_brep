@@ -12,10 +12,13 @@ import math
 import pytest
 from compas.datastructures import Mesh
 from compas.geometry import Box
+from compas.geometry import Plane
 from compas.geometry import Point
 from compas.geometry import Polygon
+from compas.geometry import Vector
 
 from compas_brep import Brep
+from compas_brep import NurbsCurve
 from compas_brep.errors import BrepError
 
 pytestmark = pytest.mark.rhino
@@ -103,3 +106,43 @@ def test_from_mesh_non_planar_ngon_raises():
 
     with pytest.raises(BrepError):
         Brep.from_mesh(mesh)
+
+
+# Issue #37: which way a capped solid faces depended on the profile direction and the
+# order of the profiles, and an inward one made booleans return the wrong shape.
+
+SQUARE = [(-1, -1), (1, -1), (1, 1), (-1, 1)]
+
+
+def _open_loft(corners, heights):
+    closed = corners + corners[:1]
+    return Brep.from_loft([NurbsCurve.from_points([Point(x, y, z) for x, y in closed], degree=1) for z in heights])
+
+
+@pytest.mark.parametrize("corners", [SQUARE, SQUARE[::-1]], ids=["ccw", "cw"])
+@pytest.mark.parametrize("heights", [(-2, 2), (2, -2)], ids=["up", "down"])
+def test_capped_loft_faces_outward(corners, heights):
+    prism = _open_loft(corners, heights)
+    prism.cap_planar_holes()
+    assert prism.is_solid
+    assert prism.volume == pytest.approx(16.0)
+
+    (result,) = Brep.from_boolean_difference(Brep.from_box(Box(4, 3, 1)), prism)
+    assert result.volume == pytest.approx(8.0)
+
+
+@pytest.mark.parametrize("corners", [SQUARE, SQUARE[::-1]], ids=["ccw", "cw"])
+@pytest.mark.parametrize("height", [4, -4], ids=["up", "down"])
+def test_extrusion_faces_outward(corners, height):
+    prism = Brep.from_extrusion(Polygon([Point(x, y, 0) for x, y in corners]), Vector(0, 0, height))
+    assert prism.is_solid
+    assert prism.volume == pytest.approx(16.0)
+
+
+@pytest.mark.parametrize("corners", [SQUARE, SQUARE[::-1]], ids=["ccw", "cw"])
+def test_trimmed_open_shell_faces_outward(corners):
+    """Trimming caps the open ends too, so it can close an open shell into a solid."""
+    # Lofted downwards: Rhino's Trim returns nothing when the kept part is at the loft's start.
+    half = _open_loft(corners, (2, -2)).trimmed(Plane([0, 0, 0], [0, 0, 1]))
+    assert half.is_solid
+    assert half.volume == pytest.approx(8.0)

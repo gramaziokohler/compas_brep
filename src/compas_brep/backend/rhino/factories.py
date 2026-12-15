@@ -27,6 +27,7 @@ from compas_brep.errors import BrepError
 from .conversion import brep_to_rhino
 from .conversion import nurbs_curve_to_rhino
 from .conversion import rhino_to_brep
+from .operations import cap_planar_holes_outward
 
 # How far a mesh face may deviate from its own plane and still become one Brep face.
 # OCC hardcodes this limit inside ``BRepBuilderAPI_MakeFace(wire, OnlyPlane=True)`` and
@@ -149,7 +150,7 @@ def make_extrusion(curve_or_profile: Polyline | Polygon | Curve, vector: Vector,
 
     rhino_brep = extrusion.ToBrep()
     if cap_ends:
-        capped = rhino_brep.CapPlanarHoles(TOL.absolute)
+        capped = cap_planar_holes_outward(rhino_brep, TOL.absolute)
         if capped:
             rhino_brep = capped
 
