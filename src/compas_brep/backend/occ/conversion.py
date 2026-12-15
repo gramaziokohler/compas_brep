@@ -70,6 +70,7 @@ from OCP.gp import gp_Pnt2d  # noqa: F401
 from OCP.gp import gp_Vec  # noqa: F401
 from OCP.ShapeConstruct import ShapeConstruct_Curve
 from OCP.ShapeFix import ShapeFix_Face
+from OCP.TopAbs import TopAbs_EDGE
 from OCP.TopAbs import TopAbs_FACE
 from OCP.TopAbs import TopAbs_FORWARD
 from OCP.TopAbs import TopAbs_REVERSED
@@ -79,12 +80,14 @@ from OCP.TopExp import TopExp
 from OCP.TopExp import TopExp_Explorer
 from OCP.TopoDS import TopoDS_Edge as _TopoDS_Edge
 from OCP.TopoDS import TopoDS_Face as _TopoDS_Face
+from OCP.TopoDS import TopoDS_Vertex as _TopoDS_Vertex
 from OCP.TopoDS import TopoDS_Wire as _TopoDS_Wire
 
 from compas_brep.curves import NurbsCurve
 from compas_brep.curves import edge_curve_to_data
 from compas_brep.errors import BrepError
 from compas_brep.errors import BrepInvalidError
+from compas_brep.exchange import DEFAULT_TOLERANCE
 from compas_brep.exchange import EXCHANGE_VERSION
 from compas_brep.exchange import LOOP_INNER
 from compas_brep.exchange import LOOP_OUTER
@@ -863,6 +866,7 @@ def occ_brep_to_data(brep: Brep) -> dict:
 
     return {
         "version": EXCHANGE_VERSION,
+        "tolerance": max(DEFAULT_TOLERANCE, *(BRep_Tool.MaxTolerance_s(shape, kind) for kind in (TopAbs_VERTEX, TopAbs_EDGE, TopAbs_FACE))),
         "vertices": vertex_list,
         "edges": edge_list,
         "faces": face_list,
@@ -874,7 +878,7 @@ def occ_brep_to_data(brep: Brep) -> dict:
 # =============================================================================
 
 
-def brep_to_occ(brep: Brep) -> Any:
+def brep_to_occ(brep: Brep, tolerance: float = DEFAULT_TOLERANCE) -> Any:
     """Convert a canonical compas_brep.Brep to an OCC TopoDS_Shape.
 
     If the brep has a cached native shape that is not dirty, returns it directly.
@@ -890,12 +894,20 @@ def brep_to_occ(brep: Brep) -> Any:
     tolerance. Relying on sewing tolerance instead of identity is what made
     ``Brep.__from_data__(doc).__data__`` non-idempotent: each round trip's
     approximate merge became the input to the next, compounding toward collapse.
+
+    ``tolerance`` is given to every vertex: the most an edge curve may miss it by.
     """
     if brep._native_brep is not None:
         return brep._native_brep
 
     sewing = BRepBuilderAPI_Sewing(1e-6)
+    builder = BRep_Builder()
     vertex_cache: dict[int, Any] = {}
+    # Built up front so the tolerance needs no threading through every wire builder.
+    for vertex in brep._vertices:
+        occ_vertex = _TopoDS_Vertex()
+        builder.MakeVertex(occ_vertex, gp_Pnt(*vertex.point), tolerance)
+        vertex_cache[id(vertex)] = occ_vertex
     edge_cache: dict[int, Any] = {}
 
     for index, face in enumerate(brep._faces):
@@ -1078,7 +1090,9 @@ def _edge_to_occ_edge(edge: Any, vertex_cache: dict[int, Any], edge_cache: dict[
     if isinstance(curve, NurbsCurve):
         v_start = _get_or_build_vertex(edge.first_vertex, vertex_cache)
         v_end = _get_or_build_vertex(edge.last_vertex, vertex_cache)
-        occ_edge = BRepBuilderAPI_MakeEdge(_nurbs_curve_to_occ(curve), v_start, v_end).Edge()
+        occ_curve = _nurbs_curve_to_occ(curve)
+        # The range is explicit for the conics' reason: a closed curve's ends are one vertex.
+        occ_edge = BRepBuilderAPI_MakeEdge(occ_curve, v_start, v_end, occ_curve.FirstParameter(), occ_curve.LastParameter()).Edge()
         edge_cache[key] = occ_edge
         return occ_edge
 

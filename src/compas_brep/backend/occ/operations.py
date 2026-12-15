@@ -46,6 +46,7 @@ from compas_brep.errors import BrepFilletError
 from compas_brep.exchange import LOOP_OUTER
 from compas_brep.exchange import SINGULAR_TRIM_EDGE
 from compas_brep.exchange import conic_parameter_shift
+from compas_brep.exchange import document_tolerance
 from compas_brep.exchange import document_version
 from compas_brep.exchange import face_loops_from_data
 from compas_brep.exchange import shift_pcurve_parameters
@@ -478,7 +479,7 @@ def occ_rebuild(brep: Brep, data: dict) -> None:
     brep._loops = all_loops
     brep._faces = faces
     brep._topology_loaded = True
-    brep_to_occ(brep)
+    brep_to_occ(brep, document_tolerance(data))
 
     # Attempt to promote a closed shell to a solid so that boolean operations
     # and solid queries work on the reconstructed shape.

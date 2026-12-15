@@ -7,10 +7,12 @@ import math
 import pytest
 from compas.geometry import Box
 from compas.geometry import Cylinder
+from compas.geometry import Point
 from compas.geometry import Sphere
 from compas.tolerance import TOL
 
 from compas_brep import Brep
+from compas_brep import NurbsCurve
 from compas_brep.errors import BrepError
 
 pytestmark = pytest.mark.occ
@@ -251,6 +253,48 @@ def test_roundtrip_box_with_hole():
 
     restored = Brep.__from_data__(json.loads(json.dumps(data)))
     assert len(restored.faces) == len(original.faces)
+    assert TOL.is_close(restored.volume, original.volume)
+
+
+def _lofted_prism():
+    """A capped loft between two degree-1 squares: its loop edges are closed NURBS curves."""
+
+    def square(z):
+        points = [[-1, -1, z], [1, -1, z], [1, 1, z], [-1, 1, z], [-1, -1, z]]
+        return NurbsCurve.from_points([Point(*p) for p in points], degree=1)
+
+    prism = Brep.from_loft([square(-2), square(2)])
+    prism.cap_planar_holes()
+    return prism
+
+
+def test_roundtrip_closed_nurbs_edges():
+    """Issue #25: a closed NURBS edge starts and ends at one vertex, so its range must be explicit."""
+    prism = _lofted_prism()
+
+    restored = Brep.from_jsonstring(prism.to_jsonstring())
+    assert TOL.is_close(restored.volume, prism.volume)
+
+
+def test_roundtrip_keeps_shape_tolerance():
+    """Issue #25: after a boolean, NURBS edge ends miss their vertices by more than 1e-7."""
+    result = Brep.from_boolean_difference(Brep.from_box(Box(4, 3, 1)), _lofted_prism())[0]
+    data = result.__data__
+    assert data["tolerance"] > 1e-7
+
+    restored = Brep.from_jsonstring(result.to_jsonstring())
+    assert TOL.is_close(restored.volume, result.volume)
+    # The rebuilt shape carries the tolerance on, so a second round trip holds too.
+    assert TOL.is_close(Brep.from_jsonstring(restored.to_jsonstring()).volume, result.volume)
+
+
+def test_document_without_tolerance_deserializes():
+    """A document written before the tolerance key still deserializes."""
+    original = _box_with_hole()
+    data = original.__data__
+    del data["tolerance"]
+
+    restored = Brep.__from_data__(data)
     assert TOL.is_close(restored.volume, original.volume)
 
 
