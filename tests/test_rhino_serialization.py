@@ -58,6 +58,26 @@ def test_serialization_format_box_data_keys(unit_box_brep):
     assert "faces" in data
 
 
+def test_serialization_tolerance_is_floored(unit_box_brep):
+    # Rhino reports an exact box's tolerances as 0.0.
+    assert unit_box_brep.__data__["tolerance"] == 1e-7
+
+
+def test_serialization_tolerance_is_the_largest_in_the_brep():
+    import Rhino.Geometry as rg
+
+    # Joining across a gap is what makes Rhino loosen them: `BrepVertex.Tolerance` is
+    # read-only, and setting `BrepEdge.Tolerance` on a finished Brep has no effect.
+    def sheet(x0, x1):
+        return rg.Brep.CreateFromCornerPoints(rg.Point3d(x0, 0, 0), rg.Point3d(x1, 0, 0), rg.Point3d(x1, 1, 0), rg.Point3d(x0, 1, 0), 1e-6)
+
+    (joined,) = rg.Brep.JoinBreps([sheet(0, 1), sheet(1.0005, 2)], 1e-2)
+    largest = max([v.Tolerance for v in joined.Vertices] + [e.Tolerance for e in joined.Edges])
+    assert largest > 1e-4
+
+    assert Brep.from_native(joined).__data__["tolerance"] == largest
+
+
 def test_serialization_format_box_entity_counts(unit_box_brep):
     data = unit_box_brep.__data__
     assert len(data["vertices"]) == 8

@@ -27,6 +27,7 @@ from compas.tolerance import TOL
 from compas_brep.curves import NurbsCurve
 from compas_brep.curves import edge_curve_to_data
 from compas_brep.errors import BrepError
+from compas_brep.exchange import DEFAULT_TOLERANCE
 from compas_brep.exchange import EXCHANGE_VERSION
 from compas_brep.exchange import LOOP_INNER
 from compas_brep.exchange import LOOP_OUTER
@@ -1533,8 +1534,12 @@ def rhino_brep_to_data(brep) -> dict:
                 }
             )
 
+    # Rhino spells an uncomputed tolerance as a large negative number; the floor absorbs it.
+    tolerances = [item.Tolerance for items in (rhino_brep.Vertices, rhino_brep.Edges) for item in items]
+
     return {
         "version": EXCHANGE_VERSION,
+        "tolerance": max([DEFAULT_TOLERANCE, *tolerances]),
         "vertices": vertex_list,
         "edges": edge_list,
         "faces": face_list,

@@ -28,6 +28,9 @@ from compas_brep.errors import BrepError
 
 EXCHANGE_VERSION = 6
 
+#: OCC's ``Precision::Confusion()``: the floor of a document's ``tolerance``.
+DEFAULT_TOLERANCE = 1e-7
+
 LOOP_OUTER = "outer"
 LOOP_INNER = "inner"
 
@@ -288,6 +291,15 @@ def document_version(data: dict) -> int:
     A document with no version tag predates the tag and is read as v4.
     """
     return data.get("version", 4)
+
+
+def document_tolerance(data: dict) -> float:
+    """Return the model tolerance of an exchange document.
+
+    The writer's largest vertex, edge or (OCC only) face tolerance: the most its edge
+    curves may miss their vertices by. A document with no tolerance gets OCC's default.
+    """
+    return data.get("tolerance", DEFAULT_TOLERANCE)
 
 
 def loop_to_data(role: str, trims: list[dict]) -> dict:
