@@ -142,7 +142,7 @@ def test_extrusion_faces_outward(corners, height):
 @pytest.mark.parametrize("corners", [SQUARE, SQUARE[::-1]], ids=["ccw", "cw"])
 def test_trimmed_open_shell_faces_outward(corners):
     """Trimming caps the open ends too, so it can close an open shell into a solid."""
-    # Lofted downwards: Rhino's Trim returns nothing when the kept part is at the loft's start.
+    # Lofted downwards: lofted upwards, Rhino's Trim fails on the face's sharp corners (#40).
     half = _open_loft(corners, (2, -2)).trimmed(Plane([0, 0, 0], [0, 0, 1]))
     assert half.is_solid
     assert half.volume == pytest.approx(8.0)
