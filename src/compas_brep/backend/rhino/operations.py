@@ -99,7 +99,9 @@ def boolean_intersection(brep_a: Brep, brep_b: Brep) -> list[Brep]:
 
 def rhino_trimmed(brep: Brep, plane: Plane) -> Brep:
     """Rhino implementation of brep.trimmed(plane)."""
-    shape = brep_to_rhino(brep)
+    shape = brep_to_rhino(brep).DuplicateBrep()
+    # Rhino's Trim can return the wrong side, or nothing, for a face with sharp corners in it.
+    shape.Faces.SplitKinkyFaces(Rhino.RhinoMath.DefaultAngleTolerance, True)
     rhino_plane = plane_to_rhino(plane)
     results = shape.Trim(rhino_plane, TOL.absolute)
     if not results:
