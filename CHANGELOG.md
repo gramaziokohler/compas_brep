@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 * Fixed deserializing a `Brep` with NURBS edges in OCC (#25).
 * Fixed the OCC topology of shapes without faces, such as sections and wires, which had no edges or vertices.
+* Fixed the core `Brep.trimmed` returning a compound when the trim keeps a single part, so that the half of a solid is a solid.
 
 ### Removed
 

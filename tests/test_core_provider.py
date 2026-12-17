@@ -226,3 +226,11 @@ def test_core_slice_returns_section_edges(cut):
     assert sum(edge.length for edge in section.edges) == pytest.approx(4)
     assert len(section.points) == 4
     assert all(point.z == pytest.approx(0.25) for point in section.points)
+
+
+def test_core_trimmed_solid_is_a_solid():
+    from compas.geometry import Plane
+
+    trimmed = Brep.from_box(Box(1)).trimmed(Plane([0, 0, 0], [0, 0, 1]))
+    assert trimmed.is_solid
+    assert trimmed.volume == pytest.approx(0.5)

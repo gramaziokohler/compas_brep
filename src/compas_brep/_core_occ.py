@@ -492,7 +492,20 @@ def brep_split(brep, cutter):
 
 @plugin(category="brep-operations", requires=["OCP"])
 def brep_trimmed(brep, plane):
-    return _wrap(_adapter(brep).trimmed(plane))
+    from OCP.TopAbs import TopAbs_COMPOUND
+    from OCP.TopoDS import TopoDS_Iterator
+
+    native = _adapter(brep).trimmed(plane).native_brep
+    # The trim keeps its parts in a compound: a single part, such as the half of a solid, is returned as itself.
+    if native.ShapeType() == TopAbs_COMPOUND:
+        parts = []
+        iterator = TopoDS_Iterator(native)
+        while iterator.More():
+            parts.append(iterator.Value())
+            iterator.Next()
+        if len(parts) == 1:
+            native = parts[0]
+    return Brep(native)
 
 
 @plugin(category="brep-operations", requires=["OCP"])
