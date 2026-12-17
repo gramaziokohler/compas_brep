@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 * Fixed deserializing a `Brep` with NURBS edges in OCC (#25).
+* Fixed capped lofts, extrusions and trims coming out inside-out in Rhino (#37).
 
 ### Removed
 
