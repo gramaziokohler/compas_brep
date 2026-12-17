@@ -240,6 +240,23 @@ def occ_extract_topology(brep: Brep) -> None:
 
         face_exp.Next()
 
+    # Free edges and vertices, such as those of a section or a wire, belong to no face.
+    edge_exp = TopExp_Explorer(shape, TopAbs_EDGE, TopAbs_FACE)
+    while edge_exp.More():
+        occ_edge = TopoDS.Edge(edge_exp.Current())
+        if occ_edge.__hash__() not in edge_map:
+            start_v = _get_vertex(TopExp.FirstVertex_s(occ_edge, False))
+            end_v = _get_vertex(TopExp.LastVertex_s(occ_edge, False))
+            brep_edge = OccBrepEdge(occ_edge, start_v, end_v)
+            edge_map[occ_edge.__hash__()] = brep_edge
+            all_edges.append(brep_edge)
+        edge_exp.Next()
+
+    vertex_exp = TopExp_Explorer(shape, TopAbs_VERTEX, TopAbs_EDGE)
+    while vertex_exp.More():
+        _get_vertex(TopoDS.Vertex(vertex_exp.Current()))
+        vertex_exp.Next()
+
     brep._vertices = list(vertex_map.values())
     brep._edges = all_edges
     brep._loops = all_loops
