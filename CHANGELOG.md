@@ -10,11 +10,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 * Added the shape's `tolerance` to serialized `Brep` data.
+* Added the core `Brep.slice` and `Brep.overlap` to the OCP provider, and the `Brep.from_polygon` and `Brep.distance_to_brep` of the next COMPAS release.
 
 ### Changed
 
 * Fixed `Brep.trimmed` keeping the wrong side of some lofts and extrusions in Rhino.
 * Fixed deserializing a `Brep` with NURBS edges in OCC (#25).
+* Fixed the OCC topology of shapes without faces, such as sections and wires, which had no edges or vertices.
+* Fixed the core `Brep.trimmed` returning a compound when the trim keeps a single part, so that the half of a solid is a solid.
 * Fixed capped lofts, extrusions and trims coming out inside-out in Rhino (#37).
 
 ### Removed

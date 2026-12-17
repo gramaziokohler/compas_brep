@@ -107,6 +107,29 @@ def from_polygons(*args, **kwargs):
 
 
 @plugin(category="brep-factories", requires=["OCP"])
+def from_polygon(polygon, holes=()):
+    from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeFace
+    from OCP.BRepBuilderAPI import BRepBuilderAPI_MakePolygon
+    from OCP.gp import gp_Pnt
+    from OCP.ShapeFix import ShapeFix_Face
+
+    def wire(polygon):
+        maker = BRepBuilderAPI_MakePolygon()
+        for point in polygon.points:
+            maker.Add(gp_Pnt(*point))
+        maker.Close()
+        return maker.Wire()
+
+    face = BRepBuilderAPI_MakeFace(wire(polygon), True)
+    for hole in holes:
+        face.Add(wire(hole))
+    # The holes need the opposite orientation of the boundary, whatever the orientation of the input.
+    fixer = ShapeFix_Face(face.Face())
+    fixer.FixOrientation()
+    return Brep(fixer.Face())
+
+
+@plugin(category="brep-factories", requires=["OCP"])
 def from_brepfaces(*args, **kwargs):
     from compas_brep import Brep as BackendBrep
 
@@ -469,7 +492,83 @@ def brep_split(brep, cutter):
 
 @plugin(category="brep-operations", requires=["OCP"])
 def brep_trimmed(brep, plane):
-    return _wrap(_adapter(brep).trimmed(plane))
+    from OCP.TopAbs import TopAbs_COMPOUND
+    from OCP.TopoDS import TopoDS_Iterator
+
+    native = _adapter(brep).trimmed(plane).native_brep
+    # The trim keeps its parts in a compound: a single part, such as the half of a solid, is returned as itself.
+    if native.ShapeType() == TopAbs_COMPOUND:
+        parts = []
+        iterator = TopoDS_Iterator(native)
+        while iterator.More():
+            parts.append(iterator.Value())
+            iterator.Next()
+        if len(parts) == 1:
+            native = parts[0]
+    return Brep(native)
+
+
+@plugin(category="brep-operations", requires=["OCP"])
+def brep_slice(brep, plane):
+    from compas.geometry import Plane
+    from OCP.BRepAlgoAPI import BRepAlgoAPI_Section
+    from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeFace
+    from OCP.gp import gp_Dir
+    from OCP.gp import gp_Pln
+    from OCP.gp import gp_Pnt
+
+    plane = Plane.from_frame(plane) if hasattr(plane, "zaxis") else plane
+    face = BRepBuilderAPI_MakeFace(gp_Pln(gp_Pnt(*plane.point), gp_Dir(*plane.normal))).Face()
+    section = BRepAlgoAPI_Section(brep.native_brep, face)
+    section.Build()
+    return Brep(section.Shape()) if section.IsDone() else None
+
+
+@plugin(category="brep-operations", requires=["OCP"])
+def brep_overlap(brep_a, brep_b, linear_deflection=None, angular_deflection=None, tolerance=0.0, relative=False):
+    # OCP does not bind the overlap maps of BRepExtrema_ShapeProximity, so the faces are compared by
+    # their exact distance instead of their tessellations, and the deflection arguments are not needed.
+    # As with ShapeProximity, faces that meet along an edge overlap.
+    from OCP.Bnd import Bnd_Box
+    from OCP.BRepBndLib import BRepBndLib
+    from OCP.BRepExtrema import BRepExtrema_DistShapeShape
+    from OCP.Precision import Precision
+
+    tolerance = max(tolerance, Precision.Confusion_s())
+
+    def boxed(brep):
+        result = []
+        for face in _adapter(brep).faces:
+            box = Bnd_Box()
+            BRepBndLib.Add_s(face.native_face, box)
+            box.Enlarge(tolerance)
+            result.append((face, box))
+        return result
+
+    faces_a = boxed(brep_a)
+    faces_b = boxed(brep_b)
+    overlap_a = []
+    overlap_b = []
+    for face_a, box_a in faces_a:
+        for face_b, box_b in faces_b:
+            if box_a.IsOut(box_b):
+                continue
+            if BRepExtrema_DistShapeShape(face_a.native_face, face_b.native_face).Value() <= tolerance:
+                if face_a not in overlap_a:
+                    overlap_a.append(face_a)
+                if face_b not in overlap_b:
+                    overlap_b.append(face_b)
+    return overlap_a, [face for face, _ in faces_b if face in overlap_b]
+
+
+@plugin(category="brep-operations", requires=["OCP"])
+def brep_distance(brep_a, brep_b):
+    from OCP.BRepExtrema import BRepExtrema_DistShapeShape
+
+    query = BRepExtrema_DistShapeShape(brep_a.native_brep, brep_b.native_brep)
+    if not query.IsDone():
+        raise RuntimeError("OCC failed to compute the distance between the Breps.")
+    return query.Value()
 
 
 @plugin(category="brep-operations", requires=["OCP"])

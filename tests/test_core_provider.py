@@ -164,3 +164,73 @@ def test_core_plugins_match_core_extension_points():
 
     plugins = declared(Path(provider.__file__).parent / "_core_occ.py", "plugin")
     assert plugins - declared(compas.HERE, "pluggable") == set()
+
+
+@pytest.mark.skipif(not hasattr(Brep, "distance_to_brep"), reason="Requires compas>3.0.0")
+def test_core_from_polygon_with_holes():
+    from compas.geometry import Polygon
+
+    boundary = Polygon([[0, 0, 0], [4, 0, 0], [4, 4, 0], [0, 4, 0]])
+    holes = [
+        Polygon([[1, 1, 0], [2, 1, 0], [2, 2, 0], [1, 2, 0]]),
+        Polygon([[3, 3, 0], [2.5, 3, 0], [2.5, 3.5, 0], [3, 3.5, 0]]),
+    ]
+    brep = Brep.from_polygon(boundary, holes=holes)
+    assert type(brep) is Brep
+    assert brep.is_valid
+    assert len(brep.faces) == 1
+    assert len(brep.faces[0].loops) == 3
+    assert brep.area == pytest.approx(16 - 1 - 0.25)
+    assert Brep.from_polygon(boundary).area == pytest.approx(16)
+
+
+@pytest.mark.skipif(not hasattr(Brep, "distance_to_brep"), reason="Requires compas>3.0.0")
+@pytest.mark.parametrize(("offset", "distance"), [(1, 0), (0.5, 0), (3, 2)])
+def test_core_distance_to_brep(offset, distance):
+    first = Brep.from_box(Box(1))
+    second = Brep.from_box(Box(1, frame=Frame([offset, 0, 0], [1, 0, 0], [0, 1, 0])))
+    assert first.distance_to_brep(second) == pytest.approx(distance)
+
+
+@pytest.mark.skipif(not hasattr(Brep, "distance_to_brep"), reason="Requires compas>3.0.0")
+def test_core_distance_to_brep_is_zero_for_containment():
+    assert Brep.from_box(Box(3)).distance_to_brep(Brep.from_box(Box(1))) == pytest.approx(0)
+
+
+def test_core_overlap_returns_touching_faces():
+    first = Brep.from_box(Box(1))
+    second = Brep.from_box(Box(1, frame=Frame([1, 0, 0], [1, 0, 0], [0, 1, 0])))
+    faces_a, faces_b = first.overlap(second, tolerance=1e-6)
+    # The touching faces, and the faces that meet them along an edge.
+    assert len(faces_a) == len(faces_b) == 5
+    assert sorted(face.area for face in faces_a) == pytest.approx([1] * 5)
+    assert sum(face.centroid.x == pytest.approx(0.5) for face in faces_a) == 1
+    assert sum(face.centroid.x == pytest.approx(0.5) for face in faces_b) == 1
+    assert all(face in first.faces for face in faces_a)
+
+
+def test_core_overlap_without_contact_is_empty():
+    first = Brep.from_box(Box(1))
+    second = Brep.from_box(Box(1, frame=Frame([3, 0, 0], [1, 0, 0], [0, 1, 0])))
+    assert first.overlap(second) == ([], [])
+
+
+@pytest.mark.parametrize("cut", ["plane", "frame"])
+def test_core_slice_returns_section_edges(cut):
+    from compas.geometry import Plane
+
+    frame = Frame([0, 0, 0.25], [1, 0, 0], [0, 1, 0])
+    section = Brep.from_box(Box(1)).slice(Plane.from_frame(frame) if cut == "plane" else frame)
+    assert type(section) is Brep
+    assert len(section.edges) == 4
+    assert sum(edge.length for edge in section.edges) == pytest.approx(4)
+    assert len(section.points) == 4
+    assert all(point.z == pytest.approx(0.25) for point in section.points)
+
+
+def test_core_trimmed_solid_is_a_solid():
+    from compas.geometry import Plane
+
+    trimmed = Brep.from_box(Box(1)).trimmed(Plane([0, 0, 0], [0, 0, 1]))
+    assert trimmed.is_solid
+    assert trimmed.volume == pytest.approx(0.5)
