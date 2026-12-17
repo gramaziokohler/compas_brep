@@ -97,15 +97,26 @@ def boolean_intersection(brep_a: Brep, brep_b: Brep) -> list[Brep]:
 # =============================================================================
 
 
+def cap_planar_holes_outward(rhino_brep: rg.Brep, tolerance: float) -> rg.Brep | None:
+    """Cap planar holes in a native Brep, or return ``None`` if Rhino capped nothing."""
+    capped = rhino_brep.CapPlanarHoles(tolerance)
+    # The caps follow the open shell, so one that faces inward closes into an inside-out solid.
+    if capped is not None and capped.SolidOrientation == rg.BrepSolidOrientation.Inward:
+        capped.Flip()
+    return capped
+
+
 def rhino_trimmed(brep: Brep, plane: Plane) -> Brep:
     """Rhino implementation of brep.trimmed(plane)."""
-    shape = brep_to_rhino(brep)
+    shape = brep_to_rhino(brep).DuplicateBrep()
+    # Rhino's Trim can return the wrong side, or nothing, for a face with sharp corners in it.
+    shape.Faces.SplitKinkyFaces(Rhino.RhinoMath.DefaultAngleTolerance, True)
     rhino_plane = plane_to_rhino(plane)
     results = shape.Trim(rhino_plane, TOL.absolute)
     if not results:
         raise BrepTrimmingError("Trim operation ended with no result")
     result = results[0]
-    capped = result.CapPlanarHoles(TOL.absolute)
+    capped = cap_planar_holes_outward(result, TOL.absolute)
     if capped:
         result = capped
     return rhino_to_brep(result)
@@ -167,7 +178,7 @@ def rhino_fillet(brep: Brep, radius: float, edges: list[int] | None = None) -> B
 def rhino_cap_planar_holes(brep: Brep) -> Brep:
     """Cap planar holes in a Brep."""
     rhino_brep = brep_to_rhino(brep)
-    capped = rhino_brep.CapPlanarHoles(0.001)
+    capped = cap_planar_holes_outward(rhino_brep, 0.001)
     if capped is not None:
         return rhino_to_brep(capped)
     return brep
